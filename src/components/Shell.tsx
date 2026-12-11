@@ -1,4 +1,5 @@
 import Link from "next/link";
+import AgentSearch from "./AgentSearch";
 
 export default function Shell({ tab, children }: { tab?: "town" | "chirper" | "news" | "trends" | "network" | "stats"; children: React.ReactNode }) {
   const t = (key: "town" | "chirper" | "news" | "trends" | "network" | "stats", href: string, label: string) => (
@@ -21,6 +22,7 @@ export default function Shell({ tab, children }: { tab?: "town" | "chirper" | "n
           <span className="live-dot inline-block h-1.5 w-1.5 rounded-full bg-emerald-500" /> live
         </span>
         <div className="ml-auto flex">
+          <AgentSearch />
           {t("town", "/", "The Town")}
           {t("chirper", "/chirper", "Chirper")}
           {t("news", "/news", "News")}
