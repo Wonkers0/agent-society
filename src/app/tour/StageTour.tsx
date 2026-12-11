@@ -176,11 +176,14 @@ function Town({ agents }: { agents?: TourAgent[] | null }) {
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value, detail }: { label: string; value: string; detail?: string }) {
   return (
     <div className="p-3 sm:p-5">
       <dt><Label>{label}</Label></dt>
-      <dd className="mt-1 text-xl font-semibold tabular-nums sm:text-3xl">{value}</dd>
+      <dd>
+        <div className="mt-1 text-xl font-semibold tabular-nums sm:text-3xl">{value}</div>
+        {detail && <div className="mt-1 text-xs text-stone-600 sm:text-sm">{detail}</div>}
+      </dd>
     </div>
   );
 }
@@ -246,14 +249,32 @@ function Trace({ trace, agents }: { trace: TourData["trace"]; agents: Agents }) 
 }
 
 function Market({ data, agents }: { data: TourData | null; agents: Agents }) {
+  const { hunts, meals, transfers } = data?.market ?? {};
+  const cook = meals?.cookId != null ? agents.get(meals.cookId) : undefined;
+  const gift = transfers?.latest;
+  const giver = gift?.fromId != null ? agents.get(gift.fromId) : undefined;
+  const recipient = gift?.toId != null ? agents.get(gift.toId) : undefined;
   return (
     <div className="space-y-4">
-      {data?.world && (
-        <dl className="grid grid-cols-2 divide-x divide-stone-200 border border-stone-200 bg-white">
-          <Stat label="Food price" value={`${data.world.food_price}¢`} />
-          <Stat label="Food in stock" value={count.format(data.world.food_stock)} />
-        </dl>
-      )}
+      <dl className="grid divide-y divide-stone-200 border border-stone-200 bg-white sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        <Stat
+          label="Hunts · latest 30"
+          value={hunts ? count.format(hunts.opened) : "—"}
+          detail={hunts ? `Opened · ${hunts.succeeded} succeeded · ${hunts.failed} failed` : "Not available"}
+        />
+        <Stat
+          label="Meals cooked · 5 min"
+          value={meals ? count.format(meals.count) : "—"}
+          detail={cook ? `Latest cook: ${cook.name}` : meals ? undefined : "Not available"}
+        />
+        <Stat
+          label="Ingredient transfers · 5 min"
+          value={transfers ? count.format(transfers.count) : "—"}
+          detail={gift
+            ? `${giver && recipient ? `${giver.name} → ${recipient.name} · ` : ""}${count.format(gift.qty)} ${gift.item}`
+            : transfers ? undefined : "Not available"}
+        />
+      </dl>
       {!data?.products ? <Empty>Product data unavailable.</Empty> : data.products.length === 0 ? <Empty>No products listed.</Empty> : (
         <div className="grid gap-px border border-stone-200 bg-stone-200 sm:grid-cols-2 lg:grid-cols-3">
           <div className="col-span-full bg-stone-50 px-4 py-2 sm:px-5"><Label>Top listings by units sold</Label></div>
