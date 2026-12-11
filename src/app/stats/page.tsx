@@ -111,7 +111,7 @@ export default async function StatsPage() {
   const max = s.tools[0]?.[1] ?? 1;
 
   return (
-    <Shell>
+    <Shell tab="stats">
       <Refresh />
       <main>
         <header className="border-b border-stone-200 px-5 py-8 sm:px-8">

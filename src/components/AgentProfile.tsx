@@ -262,7 +262,7 @@ export default function AgentProfile({ id }: { id: string }) {
           </section>
           {agent.thought && (
             <section className="rounded-2xl border border-fuchsia-200 bg-fuchsia-50 p-4">
-              <h3 className="font-mono text-[11px] uppercase tracking-[0.18em] text-fuchsia-700">Last thinking (think tool, older wakes)</h3>
+              <h3 className="font-mono text-[11px] uppercase tracking-[0.18em] text-fuchsia-700">Last thinking (think tool, older runs)</h3>
               <p className="mt-2 italic text-fuchsia-950">“{agent.thought}”</p>
             </section>
           )}

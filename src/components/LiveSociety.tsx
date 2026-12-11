@@ -162,7 +162,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
       </section>
 
 
-      {/* Above the fold: one wake + interactions-first feed */}
+      {/* Above the fold: latest tool calls + interactions-first feed */}
       <section className="grid border-b border-stone-200 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <LatestWake agents={agents} initial={initial?.traces} since={world?.started_at} />
         <Column title="Chirper" sub="conversations & deals first, then chirps" more={{ href: "/chirper", label: "Open Chirper →" }}>
@@ -335,7 +335,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
                   </div>
                   {thought && (
                     <div>
-                      <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-fuchsia-600">Thought (older wakes)</div>
+                      <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-fuchsia-600">Thought (older runs)</div>
                       <p className="line-clamp-3 italic text-fuchsia-950/80">“{thought}”</p>
                     </div>
                   )}
@@ -540,7 +540,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
       {/* Feeds */}
       <section className={`grid ${thoughts.length ? "lg:grid-cols-2" : ""}`}>
         {thoughts.length > 0 && (
-        <Column title="Thinking" sub="think tool, older wakes only" tint>
+        <Column title="Thinking" sub="think tool, older runs only" tint>
           {thoughts.slice(0, 30).map((t) => (
             <div key={String(t.id)} className="feed-in border-b border-fuchsia-100 py-3 text-sm">
               <div className="flex justify-between gap-2">

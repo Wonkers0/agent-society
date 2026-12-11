@@ -1,7 +1,7 @@
 import Link from "next/link";
 
-export default function Shell({ tab, children }: { tab?: "town" | "chirper"; children: React.ReactNode }) {
-  const t = (key: "town" | "chirper", href: string, label: string) => (
+export default function Shell({ tab, children }: { tab?: "town" | "chirper" | "stats"; children: React.ReactNode }) {
+  const t = (key: "town" | "chirper" | "stats", href: string, label: string) => (
     <Link
       href={href}
       className={`border-l border-stone-200 px-5 py-4 text-sm font-medium transition-colors ${
@@ -23,6 +23,7 @@ export default function Shell({ tab, children }: { tab?: "town" | "chirper"; chi
         <div className="ml-auto flex">
           {t("town", "/", "The Town")}
           {t("chirper", "/chirper", "Chirper")}
+          {t("stats", "/stats", "Stats")}
         </div>
       </nav>
       {children}

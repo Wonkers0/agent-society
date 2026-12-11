@@ -74,7 +74,7 @@ export default function TraceTab({ agentId }: { agentId: string }) {
       <p className="px-4 py-10 text-center text-sm text-stone-500">
         {missing
           ? "Trace recording is being switched on."
-          : "No recorded wakes yet."}
+          : "No recorded tool calls yet."}
       </p>
     );
 
@@ -87,7 +87,7 @@ export default function TraceTab({ agentId }: { agentId: string }) {
         >
           <div className="flex items-center justify-between font-mono text-[11px] uppercase tracking-[0.18em] text-stone-400">
             <span>
-              Wake
+              Tool calls
               {t.model ? ` · ${t.model}` : ""}
               {t.input_tokens != null
                 ? ` · ${t.input_tokens}→${t.output_tokens ?? 0} tok`

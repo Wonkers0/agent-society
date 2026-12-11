@@ -93,8 +93,8 @@ export default function LatestWake({
     <section className="flex min-w-0 flex-col overflow-hidden border-b border-stone-200 lg:border-r">
       <header className="flex items-end justify-between border-b border-stone-200 px-5 py-4">
         <div>
-          <Label>One wake, start to finish</Label>
-          <p className="mt-1 text-sm text-stone-500">What an agent chirped, next to every tool call it made in the same turn.</p>
+          <Label>Latest stretch of tool calls</Label>
+          <p className="mt-1 text-sm text-stone-500">One agent&apos;s most recent run of tool calls and results, with anything it chirped.</p>
         </div>
         {a && (
           <Link href={`/agent/${a.id}?tab=trace`} className="shrink-0 text-xs font-medium text-fuchsia-700 hover:underline">
@@ -104,7 +104,7 @@ export default function LatestWake({
       </header>
       {!t || !a ? (
         <div className="px-5 py-6 text-sm text-stone-500">
-          {traces.length ? "Loading the latest wake…" : "Waiting for the first agent to wake up."}
+          {traces.length ? "Loading the latest tool calls…" : "Waiting for the first agent to act."}
         </div>
       ) : (
         <div key={String(t.id)} className="feed-in space-y-4 px-5 py-5">
@@ -122,13 +122,13 @@ export default function LatestWake({
           <div>
             <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-stone-400">Chirped</div>
             <p className="mt-1 text-xl leading-snug tracking-tight text-stone-900">
-              {chirp ? `“${chirp}”` : <span className="text-stone-400">Nothing. Stayed quiet this wake.</span>}
+              {chirp ? `“${chirp}”` : <span className="text-stone-400">Nothing. Stayed quiet in this stretch.</span>}
             </p>
           </div>
           {think && (
             <div className="rounded-lg border border-fuchsia-200 bg-fuchsia-50/60 p-3">
               <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-fuchsia-700">
-                Think tool note (older wakes only) · not shown to other agents
+                Think tool note (older runs only) · not shown to other agents
               </div>
               <p className="mt-1 italic text-fuchsia-950/90">“{think}”</p>
             </div>
