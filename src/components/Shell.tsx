@@ -1,5 +1,6 @@
 import Link from "next/link";
 import AgentSearch from "./AgentSearch";
+import ClickDebug from "./ClickDebug";
 
 type Tab = "town" | "chirper" | "news" | "trends" | "network" | "stats" | "replay" | "graveyard" | "market" | "clans";
 
@@ -75,6 +76,7 @@ export default function Shell({ tab, children }: { tab?: Tab; children: React.Re
         <div className="flex h-9 overflow-x-auto border-t border-stone-200 lg:hidden">{tabs}</div>
       </nav>
       {children}
+      <ClickDebug />
     </div>
   );
 }
