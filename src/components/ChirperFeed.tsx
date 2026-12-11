@@ -17,7 +17,7 @@ import WorldEventBanner from "./WorldEventBanner";
 
 const DEAL_KINDS = ["offer", "counter", "trade", "reject", "gift", "order"];
 const DEAL_LIMIT = 200;
-const TOP_WINDOW_MS = 10 * 60_000;
+const TOP_POLL_MS = 10_000;
 const PAGE = 40;
 const TABS = { all: "For you", top: "Top", replies: "Conversations", trades: "Trades & offers" } as const;
 
@@ -103,6 +103,27 @@ export default function ChirperFeed({ initial, renderedAt }: { initial?: Society
     return () => clearTimeout(t);
   }, [newestEmptyDeal]);
 
+  // Top ranks the whole 10-minute window server-side (view chirper_top); the live feed only holds the newest posts.
+  const [top, setTop] = useState<(Post & { replies: number })[]>([]);
+  useEffect(() => {
+    if (tab !== "top") return;
+    let cancelled = false;
+    const load = () =>
+      supabaseBrowser()
+        .from("chirper_top")
+        .select("*")
+        .then(({ data }) => {
+          if (!cancelled && data) setTop(data as (Post & { replies: number })[]);
+        });
+    load();
+    const t = setInterval(load, TOP_POLL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(t);
+    };
+  }, [tab]);
+  const topReplies = new Map(top.map((p) => [String(p.id), p.replies]));
+
   // The list only changes when data arrives, not on the 1-second clock, so build it once per poll.
   const { replyCount, byId, dealItems, forYou } = useMemo(() => {
     const replyCount = new Map<string, number>();
@@ -128,17 +149,7 @@ export default function ChirperFeed({ initial, renderedAt }: { initial?: Society
   // The underline follows `tab` at once; the list follows `listTab`, which React renders in the background.
   const listTab = useDeferredValue(tab);
 
-  // Top: chirps from the last few minutes ranked by likes plus replies, so it shows what's hot now.
-  const topPosts = () => {
-    const score = (p: Post) => (p.likes ?? 0) + (replyCount.get(String(p.id)) ?? 0);
-    const recent = posts.filter((p) => p.reply_to == null && now - Date.parse(p.created_at) < TOP_WINDOW_MS);
-    const pool = recent.some((p) => score(p) > 0) ? recent : posts.filter((p) => p.reply_to == null);
-    return [...pool]
-      .filter((p) => score(p) > 0)
-      .sort((a, b) => score(b) - score(a) || b.created_at.localeCompare(a.created_at))
-      .slice(0, 50)
-      .map(postItem);
-  };
+  const topPosts = () => top.map(postItem);
   const shown: Item[] =
     listTab === "all"
       ? forYou
@@ -260,7 +271,7 @@ export default function ChirperFeed({ initial, renderedAt }: { initial?: Society
               author={agents.get(p.agent_id)}
               replyTo={parent ? agents.get(parent.agent_id) : undefined}
               parent={parent}
-              replies={replyCount.get(String(p.id))}
+              replies={tab === "top" ? (topReplies.get(String(p.id)) ?? replyCount.get(String(p.id))) : replyCount.get(String(p.id))}
             />
           );
         })}
