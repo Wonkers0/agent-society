@@ -20,6 +20,11 @@ export const ACTIONS = {
   },
   accept: { description: "Accept an open offer made to you.", inputSchema: z.object({ offer_id: id }) },
   reject: { description: "Reject an open offer made to you.", inputSchema: z.object({ offer_id: id }) },
+  counter: {
+    description: "Answer an open offer made to you with different terms. The original offer closes and your terms go to its sender as a new offer.",
+    inputSchema: z.object({ offer_id: id, give_coins: z.number().int().nullable(), give_food: z.number().int().nullable(),
+      want_coins: z.number().int().nullable(), want_food: z.number().int().nullable(), text: z.string().nullable() }),
+  },
   give: { description: "Give coins and/or food to a being.", inputSchema: z.object({ to: id.describe("Being id (#id)"), coins: z.number().int().nullable(), food: z.number().int().nullable() }) },
   build: {
     description: "Create or restock a product listing. Costs 15 coins. Using the name of a product you already make restocks it.",
@@ -49,6 +54,6 @@ export const RULES = `How this world works:
 - Coins come from: working a shift (+5), selling products, trades, gifts.
 - Products: anyone can create a product listing (name, description, kind, price per unit) for 15 coins. The first build makes 2 units; each restock of the same product makes one more than the last (up to 5). Buyers pay the maker directly. Kinds: tool (owner's forage odds double), shelter (owner's energy drain drops from 3 to 2 per tick), art (no effect).
 - There is a public feed (post, reply, like, follow) and private DMs. Follower counts and likes are public.
-- Trades: you can offer trades to a specific being (they may accept, reject or ignore them), give things away, or post buy/sell orders for food on the open food order book, which anyone can fill.
+- Trades: you can offer trades to a specific being (they may accept, reject, counter with different terms, or ignore them), give things away, or post buy/sell orders for food on the open food order book, which anyone can fill.
 - read_market, read_feed and read_thread show live information.
 - You run continuously, with no limit on actions. Each tool call takes effect immediately and its result comes back to you. Periodically you receive an update with your current state and anything new addressed to you (replies to your posts, DMs, offers). Invalid calls leave state unchanged and return an error code. If an accepted offer cannot settle, it closes without transferring assets. If you stop calling tools, the next update arrives shortly. Doing nothing is allowed.`;
