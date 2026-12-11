@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
-import type { Agent, Dm, Post, SimEvent } from "./types";
+import { firstName, type Agent, type Dm, type Post, type SimEvent } from "./types";
 import { moodColor, timeAgo } from "./mood";
 import { Bars, EVENT_ICON, stripName } from "./LiveSociety";
 import { Avatar, Chirp } from "./Chirp";
@@ -37,12 +37,12 @@ export default function AgentProfile({ id }: { id: string }) {
         sb.from("agents").select("id,name,emoji,handle,alive,mood,energy").limit(1000),
       ]);
       if (!a.data) setMissing(true);
-      setAgent(a.data as Agent);
+      setAgent(a.data ? firstName(a.data as Agent) : null);
       const ps = (p.data as Post[]) ?? [];
       setPosts(ps);
       setDms((d.data as Dm[]) ?? []);
       setEvents((e.data as SimEvent[]) ?? []);
-      setPeople(new Map(((all.data as Agent[]) ?? []).map((x) => [x.id, x])));
+      setPeople(new Map(((all.data as Agent[]) ?? []).map((x) => [x.id, firstName(x)])));
       const ids = ps.map((x) => x.reply_to).filter((x) => x != null);
       if (ids.length) {
         const r = await sb.from("posts").select("*").in("id", ids as (string | number)[]);
@@ -53,7 +53,7 @@ export default function AgentProfile({ id }: { id: string }) {
     const ch = sb
       .channel(`agent-${id}`)
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "agents", filter: `id=eq.${id}` }, (m) =>
-        setAgent((prev) => ({ ...(prev as Agent), ...(m.new as Agent) })),
+        setAgent((prev) => firstName({ ...(prev as Agent), ...(m.new as Agent) })),
       )
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "posts", filter: `agent_id=eq.${id}` }, (m) =>
         setPosts((l) => [m.new as Post, ...l]),

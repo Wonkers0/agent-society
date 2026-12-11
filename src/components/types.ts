@@ -70,3 +70,7 @@ export type Product = {
   builds: number;
   created_at: string;
 };
+
+export function firstName<T extends { name: string }>(a: T): T {
+  return { ...a, name: a.name.split(" ")[0] };
+}

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
-import type { Agent, Dm, Product, Post, SimEvent, World } from "./types";
+import { firstName, type Agent, type Dm, type Product, type Post, type SimEvent, type World } from "./types";
 
 export const AGENT_COLS =
   "id,name,handle,emoji,age,occupation,personality,energy,coins,food,followers,likes_received,alive,mood,thought,last_acted_at,died_at,death_note";
@@ -41,7 +41,7 @@ export function useSociety({ posts: postLimit = 80 }: { posts?: number } = {}) {
         sb.from("dms").select("*").order("created_at", { ascending: false }).limit(300),
       ]);
       if (cancelled) return;
-      if (a.data) setAgents(new Map((a.data as Agent[]).map((x) => [x.id, x])));
+      if (a.data) setAgents(new Map((a.data as Agent[]).map((x) => [x.id, firstName(x)])));
       if (p.data) setPosts(p.data as Post[]);
       if (e.data) setEvents(e.data as SimEvent[]);
       if (w.data) setWorld(w.data as World);
@@ -55,6 +55,7 @@ export function useSociety({ posts: postLimit = 80 }: { posts?: number } = {}) {
       .channel(`society-${Math.random()}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "agents" }, (msg) => {
         const row = msg.new as Agent;
+        if (row?.name) row.name = row.name.split(" ")[0];
         if (!row?.id) return;
         flash.current.set(row.id, Date.now());
         setAgents((m) => {

@@ -30,7 +30,8 @@ const KIND_ICON: Record<string, string> = { tool: "🛠", shelter: "🏠", art: 
 const ROUTINE = new Set(["eat", "forage", "work", "buy", "like", "thought", "follow"]);
 
 export function stripName(name: string | undefined, text: string | null) {
-  return name && text?.startsWith(name) ? text.slice(name.length).trim() : text;
+  if (!name || !text?.startsWith(name)) return text;
+  return text.slice(name.length).trim().replace(/^[A-Z][\p{L}'-]+\s+(?=\p{Ll})/u, "");
 }
 
 export default function LiveSociety() {
