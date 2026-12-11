@@ -32,6 +32,7 @@ type Shared = {
   world: { tick: number; food_price: number; food_stock: number };
   alive: number;
   names: Map<number, string>;
+  richest: string;
 };
 
 export async function loadShared(db: SupabaseClient): Promise<Shared> {
@@ -39,7 +40,7 @@ export async function loadShared(db: SupabaseClient): Promise<Shared> {
     db.from("posts").select("id,agent_id,reply_to,content,likes,created_at").order("id", { ascending: false }).limit(18),
     db.from("events").select("text,created_at").eq("kind", "death").order("id", { ascending: false }).limit(5),
     db.from("world").select("tick,food_price,food_stock").eq("id", 1).single(),
-    db.from("agents").select("id,name,alive"),
+    db.from("agents").select("id,name,alive,coins"),
   ]);
   const names = new Map<number, string>();
   let alive = 0;
@@ -57,6 +58,8 @@ export async function loadShared(db: SupabaseClient): Promise<Shared> {
     world: world.data ?? { tick: 0, food_price: 12, food_stock: 0 },
     alive,
     names,
+    richest: (agents.data ?? []).filter((a) => a.alive).sort((a, b) => b.coins - a.coins).slice(0, 10)
+      .map((a, i) => `${i + 1}. ${a.name} (#${a.id}): ${a.coins} coins`).join("\n"),
   };
 }
 
@@ -98,6 +101,9 @@ Your recent private thoughts:
 ${(memory.data ?? []).reverse().map((m) => `- ${m.text}`).join("\n") || "(you just woke up for the first time)"}
 
 Your recent posts: ${(myPosts.data ?? []).map((p) => `[post ${p.id}] "${p.content}" (${p.likes} likes)`).join("; ") || "(none)"}
+
+MOST COINS (leaderboard):
+${s.richest}
 
 PUBLIC FEED (latest):
 ${s.feed}
