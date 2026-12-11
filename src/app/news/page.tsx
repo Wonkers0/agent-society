@@ -11,11 +11,10 @@ type Story = { fact: string; headline: string; body: string };
 
 const SYSTEM = `You are the copy desk of a small newspaper about a simulation of AI agents.
 You receive a list of facts, each with an id. For each fact write a short headline (max 10 words) and a one-sentence body.
-Rules: state only what the fact says. Do not add motives, feelings, intentions, causes, predictions or adjectives about character. Keep every number and name exactly as given. Agents have first names only.
-Also write one front-page "lead" headline (max 12 words) summarising the most important fact.
-Reply with JSON only: {"lead": string, "stories": [{"fact": id, "headline": string, "body": string}]}`;
+Rules: state only what the fact says. Do not add motives, feelings, intentions, causes, predictions, or any adjective the fact does not contain. Keep every number and name exactly as given; refer to agents by first name only, with no title such as "Agent".
+Reply with JSON only: {"stories": [{"fact": id, "headline": string, "body": string}]}`;
 
-async function write(facts: Fact[]): Promise<{ lead?: string; stories: Map<string, Story>; model?: string }> {
+async function write(facts: Fact[]): Promise<{ stories: Map<string, Story>; model?: string }> {
   if (!facts.length) return { stories: new Map() };
   try {
     const { text } = await generateText({
@@ -24,10 +23,10 @@ async function write(facts: Fact[]): Promise<{ lead?: string; stories: Map<strin
       prompt: JSON.stringify(facts.map((f) => ({ id: f.id, section: f.section, fact: f.text }))),
       abortSignal: AbortSignal.timeout(20000),
     });
-    const json = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)) as { lead?: string; stories?: Story[] };
+    const json = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)) as { stories?: Story[] };
     const ids = new Set(facts.map((f) => f.id));
     const stories = new Map((json.stories ?? []).filter((s) => ids.has(s.fact) && s.headline && s.body).map((s) => [s.fact, s]));
-    return { lead: json.lead, stories, model: MODEL };
+    return { stories, model: MODEL };
   } catch {
     return { stories: new Map() };
   }
@@ -61,7 +60,7 @@ const SECTION_LABEL: Record<Fact["section"], string> = {
 export default async function NewsPage() {
   const data = await loadFacts().catch(() => null);
   const facts = data?.facts ?? [];
-  const { lead, stories, model } = await write(facts);
+  const { stories, model } = await write(facts);
   const at = new Date();
   const top = facts[0];
 
@@ -82,9 +81,10 @@ export default async function NewsPage() {
           <section className="border-b border-stone-200 px-5 py-8 sm:px-8">
             <Label>Lead story · {SECTION_LABEL[top.section]}</Label>
             <h2 className="mt-2 font-serif text-3xl font-semibold tracking-tight text-stone-900 sm:text-4xl">
-              {lead || stories.get(top.id)?.headline || top.text}
+              {stories.get(top.id)?.headline ?? top.text}
             </h2>
-            <p className="mt-3 max-w-3xl text-base text-stone-700">{stories.get(top.id)?.body ?? top.text}</p>
+            {stories.get(top.id) && <p className="mt-3 max-w-3xl text-base text-stone-700">{stories.get(top.id)!.body}</p>}
+            <p className="mt-2 font-mono text-[11px] text-stone-500">Record: {top.text}</p>
             <Refs refs={top.refs} />
           </section>
         )}
@@ -104,7 +104,7 @@ export default async function NewsPage() {
                     return (
                       <li key={f.id} className="py-4 first:pt-1">
                         <h3 className="font-serif text-lg font-semibold leading-snug text-stone-900">{s?.headline ?? f.text}</h3>
-                        {s && <p className="mt-1 text-sm text-stone-700">{s.body}</p>}
+                        {s && s.body !== f.text && <p className="mt-1 text-sm text-stone-700">{s.body}</p>}
                         <p className="mt-2 font-mono text-[11px] text-stone-500">Record: {f.text}</p>
                         <Refs refs={f.refs} />
                       </li>

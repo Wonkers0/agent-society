@@ -9,7 +9,7 @@ type PostRow = { id: number; agent_id: number; reply_to: number | null; content:
 
 const first = (n: string) => n.split(" ")[0];
 const clip = (s: string, n = 140) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
-const pl = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const pl = (n: number, w: string, many = `${w}s`) => `${n} ${n === 1 ? w : many}`;
 
 function side(coins: number, food: number) {
   const parts = [coins ? pl(coins, "coin") : "", food ? `${food} food` : ""].filter(Boolean);
@@ -83,7 +83,7 @@ export async function loadFacts(windowMin = 90) {
     const who = [...new Set(rs.map((r) => r.agent_id))];
     facts.push({
       id: `thread-${id}`, section: "Threads", at: rs[0].created_at, score: rs.length * 5,
-      text: `${names.get(root.agent_id) ?? "?"}'s post got ${pl(rs.length, "reply")} from ${pl(who.length, "agent")}: "${clip(root.content)}"`,
+      text: `${names.get(root.agent_id) ?? "?"}'s post got ${pl(rs.length, "reply", "replies")} from ${pl(who.length, "agent")}: "${clip(root.content)}"`,
       refs: [{ kind: "post", id: root.id, authorId: root.agent_id, text: clip(root.content, 80) }, ...agent(root.agent_id), ...who.slice(0, 5).flatMap((x) => agent(x))],
     });
   }
