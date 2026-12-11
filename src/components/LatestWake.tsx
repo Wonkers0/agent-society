@@ -132,7 +132,7 @@ export default function LatestWake({
               <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-fuchsia-700">
                 Think tool note (older runs only) · not shown to other agents
               </div>
-              <p className="mt-1 line-clamp-3 italic text-fuchsia-950/90">“{think}”</p>
+              <p className="mt-1 italic text-fuchsia-950/90">“{think}”</p>
             </div>
           )}
           <div>
