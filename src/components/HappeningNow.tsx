@@ -111,7 +111,18 @@ async function loadMoments(since: string | null | undefined, agents: Map<Id, Age
   const ids = [...new Set(replies.map((x) => x.reply_to))];
   const p = ids.length ? await sb.from("posts").select("id,agent_id").in("id", ids) : { data: [] };
   const events = [...(h.data ?? []), ...(g.data ?? []), ...(d.data ?? [])] as Ev[];
-  return pickMoments(events, replies, (p.data ?? []) as Parent[], agents);
+  const parents = (p.data ?? []) as Parent[];
+  const want = new Set<string>();
+  for (const e of events) for (const x of [e.agent_id, e.target_id, e.data?.starter as Id | undefined]) if (x != null) want.add(String(x));
+  for (const x of [...replies, ...parents]) want.add(String(x.agent_id));
+  const missing = [...want].filter((id) => !agents.has(Number(id)) && !agents.has(id));
+  const extra = new Map<Id, Agent>();
+  if (missing.length) {
+    const { data } = await sb.from("agents").select("id,name,emoji,energy,food,alive").in("id", missing.slice(0, 300));
+    for (const a of (data ?? []) as Agent[]) extra.set(a.id, { ...a, name: a.name.split(" ")[0] });
+  }
+  const all = new Map<Id, Agent>([...agents, ...extra]);
+  return { moments: pickMoments(events, replies, parents, all), extra };
 }
 
 export default function HappeningNow({
@@ -127,6 +138,8 @@ export default function HappeningNow({
 }) {
   const [moments, setMoments] = useState<Moment[] | null>(null);
   const [showTrace, setShowTrace] = useState(false);
+  const [extra, setExtra] = useState<Map<Id, Agent>>(() => new Map());
+  const get = (id: Id) => agents.get(id) ?? extra.get(id);
   const ready = agents.size > 0;
 
   useEffect(() => {
@@ -135,8 +148,11 @@ export default function HappeningNow({
     const run = async () => {
       if (document.hidden) return;
       try {
-        const m = await loadMoments(since, agents);
-        if (live) setMoments(m);
+        const r = await loadMoments(since, agents);
+        if (live) {
+          setExtra((prev) => new Map([...prev, ...r.extra]));
+          setMoments(r.moments);
+        }
       } catch {}
     };
     run();
@@ -150,7 +166,7 @@ export default function HappeningNow({
   }, [ready, since]);
 
   const name = (id: Id): ReactNode => {
-    const a = agents.get(id);
+    const a = get(id);
     return (
       <Link key={String(id)} href={`/agent/${id}`} className="font-semibold text-stone-900 hover:underline">
         {a?.name ?? `#${id}`}
@@ -190,8 +206,8 @@ export default function HappeningNow({
             <li key={m.key} className="feed-in flex items-start gap-3 px-4 py-4 sm:px-5">
               <div className="flex shrink-0 -space-x-2 pt-0.5">
                 {m.who.slice(0, 3).map((id) => (
-                  <Link key={String(id)} href={`/agent/${id}`} title={agents.get(id)?.name}>
-                    <Avatar a={agents.get(id)} size={34} />
+                  <Link key={String(id)} href={`/agent/${id}`} title={get(id)?.name}>
+                    <Avatar a={get(id)} size={34} />
                   </Link>
                 ))}
               </div>
