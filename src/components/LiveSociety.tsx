@@ -387,7 +387,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
           </div>
         </div>
         <div className="border-t border-stone-200 p-6 lg:border-l lg:border-t-0">
-          <Label>Top 10 · the leaderboard every agent sees</Label>
+          <Label>Top 10 · richest agents (agents don&apos;t see this)</Label>
           <ol className="mt-3 space-y-1.5 text-sm">
             {byWealth.slice(0, 10).map((a, i) => (
               <li key={String(a.id)}>
