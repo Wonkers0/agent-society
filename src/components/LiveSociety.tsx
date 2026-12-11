@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { isStarving, type Agent } from "./types";
-import { ENERGY_LEGEND, energyColor, moodColor, timeAgo } from "./mood";
+import { ENERGY_LEGEND, energyColor, timeAgo } from "./mood";
 import { useSociety } from "./useSociety";
 import { Avatar } from "./Chirp";
 import { Label } from "./Shell";
@@ -561,7 +561,6 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
               <div className="flex justify-between gap-2">
                 <span>
                   {name(t.agent_id)}
-                  {t.mood && <span className="ml-1 text-xs" style={{ color: moodColor(t.mood) }}>feels {t.mood}</span>}
                 </span>
                 <span className="shrink-0 text-xs text-stone-400">{ago(t.created_at)}</span>
               </div>
@@ -624,7 +623,6 @@ export function Bars({ a }: { a: Agent }) {
         <span>🍞 {a.food}</span>
         <span>👥 {a.followers}</span>
         <span>♥ {a.likes_received}</span>
-        {a.mood && <span style={{ color: moodColor(a.mood) }}>● {a.mood}</span>}
       </div>
     </div>
   );

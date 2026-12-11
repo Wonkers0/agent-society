@@ -88,7 +88,6 @@ export default function LatestWake({
   const a = t ? agents.get(t.agent_id) : undefined;
   const steps = (t?.steps ?? []).filter((s) => !/^(think|set_mood)$/.test(toolOf(s)) && !/used all \d+ actions/.test(happened(s)));
   const think = (t?.steps ?? []).find((s) => toolOf(s) === "think")?.args?.thought as string | undefined;
-  const mood = (t?.steps ?? []).find((s) => toolOf(s) === "set_mood")?.args?.mood as string | undefined;
   const post = steps.find((s) => toolOf(s) === "post");
   const chirp = post?.args?.text as string | undefined;
   const postId = (post?.result as { post_id?: number | string } | undefined)?.post_id;
@@ -119,7 +118,7 @@ export default function LatestWake({
                 {a.name}
               </Link>
               <div className="text-xs text-stone-500">
-                {timeAgo(t.created_at, now)} · energy {a.energy}/100 · {a.coins}¢{mood ? ` · mood: ${mood}` : ""}
+                {timeAgo(t.created_at, now)} · energy {a.energy}/100 · {a.coins}¢
               </div>
             </div>
           </div>
