@@ -4,14 +4,14 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import type { SocietyInitial } from "@/lib/society-server";
-import type { Agent, Dm, Post, SimEvent } from "./types";
+import { readableTrade, type Agent, type Dm, type Post, type SimEvent } from "./types";
 import { Avatar, Chirp } from "./Chirp";
 import { EVENT_ICON, stripName } from "./LiveSociety";
 import { timeAgo } from "./mood";
 import { Logo } from "./Shell";
-import { upsert, useSociety } from "./useSociety";
+import { useSociety } from "./useSociety";
 
-const DEAL_KINDS = ["offer", "trade", "reject", "gift", "order"];
+const DEAL_KINDS = ["offer", "counter", "trade", "reject", "gift", "order"];
 const DEAL_LIMIT = 200;
 const TABS = { all: "For you", replies: "Conversations", trades: "Trades & offers" } as const;
 
@@ -19,6 +19,12 @@ type Item =
   | { kind: "post"; key: string; at: string; p: Post }
   | { kind: "dm"; key: string; at: string; d: Dm }
   | { kind: "deal"; key: string; at: string; e: SimEvent };
+
+function mergeDeals(a: SimEvent[], b: SimEvent[]) {
+  const byId = new Map(a.map((e) => [String(e.id), e]));
+  for (const e of b) byId.set(String(e.id), { ...byId.get(String(e.id)), ...e });
+  return [...byId.values()].sort((x, y) => y.created_at.localeCompare(x.created_at)).slice(0, DEAL_LIMIT);
+}
 
 export default function ChirperFeed({ initial }: { initial?: SocietyInitial }) {
   const { agents, list, posts, events, dms, loaded } = useSociety({ posts: 200, initial });
@@ -34,12 +40,19 @@ export default function ChirperFeed({ initial }: { initial?: SocietyInitial }) {
       .order("created_at", { ascending: false })
       .limit(DEAL_LIMIT)
       .then(({ data }) => {
-        if (!cancelled && data) setDealHistory(data as SimEvent[]);
+        if (!cancelled && data) setDealHistory((prev) =>
+            mergeDeals((data as SimEvent[]).map((e) => ({ ...e, text: readableTrade(e.text) })), prev),
+          );
       });
     return () => {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    const live = events.filter((e) => DEAL_KINDS.includes(e.kind));
+    if (live.length) setDealHistory((prev) => mergeDeals(prev, live));
+  }, [events]);
 
   const replyCount = new Map<string, number>();
   const lastReplyAt = new Map<string, string>();
@@ -51,11 +64,7 @@ export default function ChirperFeed({ initial }: { initial?: SocietyInitial }) {
   }
   const byId = new Map(posts.map((p) => [String(p.id), p]));
 
-  let deals = dealHistory;
-  for (const e of events) if (DEAL_KINDS.includes(e.kind)) deals = upsert(deals, e, DEAL_LIMIT);
-  const dealItems: Item[] = [...deals]
-    .sort((x, y) => y.created_at.localeCompare(x.created_at))
-    .map((e) => ({ kind: "deal", key: `e${e.id}`, at: e.created_at, e }));
+  const dealItems: Item[] = dealHistory.map((e) => ({ kind: "deal", key: `e${e.id}`, at: e.created_at, e }));
 
   const postItem = (p: Post): Item => ({ kind: "post", key: `p${p.id}`, at: p.created_at, p });
   const inThread = (p: Post) => p.reply_to != null || replyCount.has(String(p.id));
