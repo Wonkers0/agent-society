@@ -19,6 +19,7 @@ function side(coins: number, food: number) {
 export async function loadFacts(windowMin = 90) {
   const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
     auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(25000) }) },
   });
   const since = new Date(Date.now() - windowMin * 60_000).toISOString();
   const [a, e, o, p, w] = await Promise.all([
@@ -66,11 +67,14 @@ export async function loadFacts(windowMin = 90) {
     const firstBuy = buys[0], last = buys[buys.length - 1];
     if (hi.coins > lo.coins)
       facts.push({
-        id: "price-commons", section: "Prices", at: last.created_at, score: 50 + hi.coins - lo.coins,
+        id: "price-commons", section: "Prices", at: last.created_at, score: (hi.coins >= lo.coins * 2 ? 150 : 50) + hi.coins - lo.coins,
         text: `Commons food sold for between ${lo.coins} and ${hi.coins} coins across ${buys.length} purchases (first ${firstBuy.coins}, latest ${last.coins}). Current Commons price: ${price} coins, stock ${w.data?.food_stock ?? "?"}.`,
         refs: [...agent(hi.agent_id)],
       });
   }
+
+  if (w.data && w.data.food_stock === 0)
+    facts.push({ id: "stock-commons", section: "Prices", at: new Date().toISOString(), score: 300, text: `The Commons has 0 food in stock. Current Commons price: ${price} coins.`, refs: [] });
 
   const replies = new Map<number, PostRow[]>();
   for (const x of posts) if (x.reply_to != null) replies.set(x.reply_to, [...(replies.get(x.reply_to) ?? []), x]);
@@ -89,7 +93,9 @@ export async function loadFacts(windowMin = 90) {
   }
 
   const pick = (s: Fact["section"], n: number) => facts.filter((f) => f.section === s).sort((x, y) => y.score - x.score).slice(0, n);
-  const top = [...pick("Deaths", 6), ...pick("Trades", 5), ...pick("Refused", 4), ...pick("Prices", 1), ...pick("Threads", 3)];
+  const top = [...pick("Deaths", 6), ...pick("Trades", 5), ...pick("Refused", 4), ...pick("Prices", 2), ...pick("Threads", 3)];
   const alive = (a.data ?? []).filter((x) => x.alive).length;
+  const lead = top.reduce<Fact | undefined>((m, f) => (!m || f.score > m.score ? f : m), undefined);
+  if (lead) { top.splice(top.indexOf(lead), 1); top.unshift(lead); }
   return { facts: top, tick: w.data?.tick ?? 0, alive, total: a.data?.length ?? 0, windowMin };
 }
