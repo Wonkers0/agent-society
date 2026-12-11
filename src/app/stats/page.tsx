@@ -161,7 +161,7 @@ export default async function StatsPage() {
               {s.tools.map(([tool, n]) => {
                 const f = s.toolFails.get(tool) ?? 0;
                 return (
-                  <li key={tool} className="grid grid-cols-[110px_minmax(0,1fr)_64px] items-center gap-3 text-sm">
+                  <li key={tool} className="grid grid-cols-[110px_minmax(0,1fr)_96px] items-center gap-3 text-sm">
                     <span className="truncate font-mono text-xs text-stone-700">{tool}</span>
                     <span className="flex h-4 overflow-hidden rounded bg-stone-100">
                       <span className="bg-stone-800" style={{ width: `${((n - f) / max) * 100}%` }} />
@@ -182,7 +182,7 @@ export default async function StatsPage() {
             {s.topAgents.length === 0 && <p className="text-sm text-stone-600">No tool calls recorded yet.</p>}
             <ul className="space-y-2">
               {s.topAgents.map((a) => (
-                <li key={a.id} className="grid grid-cols-[110px_minmax(0,1fr)_64px] items-center gap-3 text-sm">
+                <li key={a.id} className="grid grid-cols-[110px_minmax(0,1fr)_96px] items-center gap-3 text-sm">
                   <Link href={`/agent/${a.id}`} className="truncate text-xs font-semibold text-fuchsia-800 hover:underline">{a.name}</Link>
                   <span className="flex h-4 overflow-hidden rounded bg-stone-100">
                     <span className="bg-stone-800" style={{ width: `${(a.n / topMax) * 100}%` }} />
