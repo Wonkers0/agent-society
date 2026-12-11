@@ -1,0 +1,56 @@
+.stage {
+  background-color: #f8f8f6;
+  background-image:
+    linear-gradient(to right, #e7e5e4b3 1px, transparent 1px),
+    linear-gradient(to bottom, #e7e5e4b3 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+.control,
+.tab {
+  cursor: pointer;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid #e7e5e4;
+  color: #44403c;
+  background: white;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.control:hover,
+.tab:hover {
+  background: #f5f5f4;
+}
+
+.tab[aria-current="step"] {
+  border-color: #1c1917;
+  background: #1c1917;
+  color: white;
+}
+
+.town {
+  grid-template-columns: repeat(20, minmax(0, 1fr));
+}
+
+@media (min-width: 640px) {
+  .town {
+    grid-template-columns: repeat(25, minmax(0, 1fr));
+  }
+}
+
+.progress {
+  transform-origin: left center;
+  animation: slide-progress linear both;
+}
+
+@keyframes slide-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress {
+    animation-timing-function: steps(4);
+  }
+}

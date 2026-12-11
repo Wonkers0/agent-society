@@ -21,6 +21,9 @@ export default function Shell({ tab, children }: { tab?: "town" | "chirper" | "n
           <span className="live-dot inline-block h-1.5 w-1.5 rounded-full bg-emerald-500" /> live
         </span>
         <div className="ml-auto flex">
+          <Link href="/tour" className="border-l border-stone-200 px-3 py-4 text-sm font-medium text-stone-600 hover:bg-stone-100 sm:px-5">
+            Tour
+          </Link>
           {t("town", "/", "The Town")}
           {t("chirper", "/chirper", "Chirper")}
           {t("news", "/news", "News")}
