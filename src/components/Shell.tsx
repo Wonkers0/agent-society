@@ -1,10 +1,13 @@
 import Link from "next/link";
 
-export default function Shell({ tab, children }: { tab?: "town" | "chirper" | "stats" | "news"; children: React.ReactNode }) {
-  const t = (key: "town" | "chirper" | "stats" | "news", href: string, label: string) => (
+type Tab = "town" | "chirper" | "stats" | "news" | "replay";
+
+export default function Shell({ tab, children }: { tab?: Tab; children: React.ReactNode }) {
+  const t = (key: Tab, href: string, label: string) => (
     <Link
       href={href}
-      className={`border-l border-stone-200 px-5 py-4 text-sm font-medium transition-colors ${
+      aria-current={tab === key ? "page" : undefined}
+      className={`flex items-center whitespace-nowrap border-l border-stone-200 px-2.5 py-4 text-sm font-medium transition-colors sm:px-5 ${
         tab === key ? "bg-stone-900 text-white" : "text-stone-600 hover:bg-stone-100 hover:text-stone-900"
       }`}
     >
@@ -13,8 +16,8 @@ export default function Shell({ tab, children }: { tab?: "town" | "chirper" | "s
   );
   return (
     <div className="mx-auto min-h-screen max-w-[1320px] border-x border-stone-200 bg-white/70">
-      <nav className="sticky top-0 z-40 flex items-stretch border-b border-stone-200 bg-white/90 backdrop-blur">
-        <Link href="/" className="flex items-center gap-2 px-5 py-4 font-semibold tracking-tight text-stone-900">
+      <nav className="sticky top-0 z-40 flex flex-wrap items-stretch border-b border-stone-200 bg-white/90 backdrop-blur">
+        <Link href="/" className="flex items-center gap-2 px-3 py-4 font-semibold tracking-tight text-stone-900 sm:px-5">
           <Logo /> Agent Society
         </Link>
         <span className="hidden items-center gap-2 px-3 font-mono text-[11px] uppercase tracking-widest text-stone-500 sm:flex">
@@ -25,6 +28,7 @@ export default function Shell({ tab, children }: { tab?: "town" | "chirper" | "s
           {t("chirper", "/chirper", "Chirper")}
           {t("stats", "/stats", "Stats")}
           {t("news", "/news", "News")}
+          {t("replay", "/replay", "Replay")}
         </div>
       </nav>
       {children}
