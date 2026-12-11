@@ -7,7 +7,23 @@ import { productStory, productTimeline, type Trace } from "./timeline";
 
 export const dynamic = "force-dynamic";
 
-type PageResult<T> = { data: T[] | null; error: { message: string } | null };
+type PageResult<T> = { data: T[] | null; error: { message: string } | null; status: number };
+
+function unavailable(status: number) {
+  return status === 0 || status >= 500;
+}
+
+function TimelineUnavailable() {
+  return (
+    <Shell tab="town">
+      <main className="mx-auto max-w-5xl px-5 py-8 sm:px-8">
+        <Link href="/market" className="text-sm text-fuchsia-800 hover:underline">← Back to the Market</Link>
+        <h1 className="mt-6 text-2xl font-semibold text-stone-900">Product timeline temporarily unavailable</h1>
+        <p className="mt-2 text-sm text-stone-600">Live market data is unavailable. Try refreshing in a moment.</p>
+      </main>
+    </Shell>
+  );
+}
 
 async function allRows<T extends { id: number | string }>(
   read: (after: T["id"]) => PromiseLike<PageResult<T>>,
@@ -15,7 +31,8 @@ async function allRows<T extends { id: number | string }>(
   const rows: T[] = [];
   let after: T["id"] = 0;
   for (;;) {
-    const { data, error } = await read(after);
+    const { data, error, status } = await read(after);
+    if (error && unavailable(status)) return null;
     if (error) throw new Error(error.message);
     if (!data?.length) return rows;
     rows.push(...data);
@@ -64,7 +81,8 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const { data, error } = await db.from("products").select("*").eq("id", id).maybeSingle<Product>();
+  const { data, error, status } = await db.from("products").select("*").eq("id", id).maybeSingle<Product>();
+  if (error && unavailable(status)) return <TimelineUnavailable />;
   if (error) throw new Error(error.message);
   if (!data) notFound();
   const product = data;
@@ -79,6 +97,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
     db.from("agents").select("id,name").limit(1000),
     db.from("products").select("id,name,sold").eq("stock", 0).neq("id", id).order("sold", { ascending: false }).order("id").limit(8),
   ]);
+  if (!events || !traces) return <TimelineUnavailable />;
   const names = new Map((agents.data ?? []).map((agent) => [String(agent.id), agent.name]));
   const agentName = (agentId: SimEvent["agent_id"]) => names.get(String(agentId)) ?? `Agent #${agentId}`;
   const entries = productTimeline(product, events, traces);
@@ -87,6 +106,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
     .eq("kind", "trade").like("text", "% filled %'s order %: % food for % coins.")
     .or(`agent_id.in.(${participants}),target_id.in.(${participants})`)
     .gte("created_at", product.created_at).gt("id", after).order("id").limit(500).returns<SimEvent[]>());
+  if (!trades) return <TimelineUnavailable />;
   const story = productStory(entries, trades);
 
   function FailedBuy({ entry }: { entry: (typeof entries)[number] }) {
