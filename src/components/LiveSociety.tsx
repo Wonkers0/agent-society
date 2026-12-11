@@ -343,7 +343,7 @@ export function Bars({ a }: { a: Agent }) {
     <div className="mt-3 space-y-1.5 text-xs">
       <div>
         <div className="flex justify-between text-zinc-400">
-          <span>hunger meter</span>
+          <span>energy · 0 = death</span>
           <span>{e}/100</span>
         </div>
         <div className="h-1.5 overflow-hidden rounded bg-zinc-800">
