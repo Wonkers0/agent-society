@@ -136,9 +136,12 @@ export default function ChirperFeed({ initial, renderedAt }: { initial?: Society
   const [frozen, setFrozen] = useState<Item[] | null>(null);
   const shownRef = useRef(shown);
   shownRef.current = shown;
+  const jumping = useRef(false);
   useEffect(() => {
     const onScroll = () => {
       const down = window.scrollY > 300;
+      if (!down) jumping.current = false;
+      if (jumping.current) return;
       setFrozen((f) => (down ? (f ?? shownRef.current) : null));
     };
     onScroll();
@@ -200,7 +203,8 @@ export default function ChirperFeed({ initial, renderedAt }: { initial?: Society
         {fresh > 0 && (
           <button
             onClick={() => {
-              window.scrollTo({ top: 0, behavior: "smooth" });
+              jumping.current = true;
+              window.scrollTo({ top: 0, behavior: "instant" });
               setFrozen(null);
             }}
             className="fixed left-1/2 top-36 z-30 -translate-x-1/2 rounded-full bg-fuchsia-700 px-4 py-1.5 text-sm font-semibold text-white shadow-lg hover:bg-fuchsia-800 lg:top-32"
