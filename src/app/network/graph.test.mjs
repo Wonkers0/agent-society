@@ -14,7 +14,7 @@ test("counts connections in both directions separately by type, without self or 
       { from: 1, to: 2, kind: "purchase" },
     ],
   );
-  assert.deepEqual(graph.agents.map(({ name }) => name), ["Ada", "Grace", "Edsger"]);
+  assert.deepEqual(graph.agents.map(({ name }) => name), ["Ada", "Grace"]);
   assert.deepEqual(graph.edges, [
     { from: 1, to: 2, kind: "dm", count: 2 },
     { from: 1, to: 2, kind: "purchase", count: 1 },
@@ -22,7 +22,36 @@ test("counts connections in both directions separately by type, without self or 
   ]);
   const map = layout(graph);
   assert.deepEqual([...map.activity.entries()], [[1, 4], [2, 4]]);
-  assert.equal(map.idleCount, 1);
-  assert.ok(map.positions.get(3).y > map.idleTop);
-  assert.equal(map.positions.size, 3);
+  assert.equal(graph.agentCount - graph.agents.length, 1);
+  assert.ok(!map.positions.has(3));
+  assert.equal(map.positions.size, 2);
+});
+
+test("uses the full agent count without plotting agents absent from the interaction sample", () => {
+  const graph = aggregate(
+    [{ id: 1000, name: "Ada" }, { id: 1001, name: "Grace" }],
+    [{ from: 1000, to: 1001, kind: "dm" }],
+    1017,
+  );
+  assert.equal(graph.agentCount, 1017);
+  assert.deepEqual([...layout(graph).positions.keys()], [1000, 1001]);
+  assert.equal(layout(graph).height, layout(aggregate([], [], 1017)).height);
+});
+
+test("lays out 1,000 connected agents and preserves positions when only edge weights change", () => {
+  const agents = Array.from({ length: 1000 }, (_, id) => ({ id: id + 1, name: "Ada" }));
+  const interactions = agents.slice(1).map(({ id }) => ({ from: id - 1, to: id, kind: "dm" }));
+  const initial = layout(aggregate(agents, interactions));
+  assert.equal(initial.positions.size, 1000);
+  assert.equal(initial.labeled.size, 14);
+  assert.ok([...initial.positions.values()].every(({ x, y }) => x > 0 && x < 1000 && y > 0 && y < initial.height));
+  const updated = layout(aggregate(agents, [...interactions, interactions[0]]), initial);
+  assert.equal(updated.positions, initial.positions);
+  assert.equal(updated.activity.get(1), 2);
+  const next = layout(aggregate(agents, [...interactions, { from: 1, to: 1000, kind: "reply" }]), updated);
+  assert.notEqual(next.positions, updated.positions);
+  for (const [id, { x, y }] of next.positions) {
+    const prior = updated.positions.get(id);
+    assert.ok(Math.abs(x - prior.x) <= 36 && Math.abs(y - prior.y) <= 36);
+  }
 });

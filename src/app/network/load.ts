@@ -7,8 +7,8 @@ type Reply = { agent_id: number; parent: { agent_id: number } | null };
 
 export async function loadNetwork(signal: AbortSignal): Promise<Graph> {
   const db = supabaseBrowser();
-  const [agents, dms, replies, ...events] = await Promise.all([
-    db.from("agents").select("id,name").order("id").limit(5000).abortSignal(signal),
+  const [total, dms, replies, ...events] = await Promise.all([
+    db.from("agents").select("id", { count: "exact", head: true }).abortSignal(signal),
     db.from("dms").select("from_id,to_id").order("id", { ascending: false }).limit(interactionLimit).abortSignal(signal),
     db.from("posts").select("agent_id,parent:reply_to(agent_id)")
       .not("reply_to", "is", null).order("id", { ascending: false }).limit(interactionLimit)
@@ -17,7 +17,7 @@ export async function loadNetwork(signal: AbortSignal): Promise<Graph> {
       .not("agent_id", "is", null).not("target_id", "is", null).order("id", { ascending: false })
       .limit(interactionLimit).abortSignal(signal)),
   ]);
-  for (const { error } of [agents, dms, replies, ...events]) {
+  for (const { error } of [total, dms, replies, ...events]) {
     if (error) throw error;
   }
   const interactions: Interaction[] = (dms.data ?? []).map(({ from_id, to_id }) => ({
@@ -31,5 +31,15 @@ export async function loadNetwork(signal: AbortSignal): Promise<Graph> {
       interactions.push({ from: agent_id, to: target_id, kind: eventKinds[index] });
     }
   });
-  return aggregate(agents.data ?? [], interactions);
+  if (total.count === null) throw new Error("Agent count unavailable");
+  const ids = [...new Set(interactions.filter(({ from, to }) => from !== to).flatMap(({ from, to }) => [from, to]))];
+  const batches = [];
+  for (let i = 0; i < ids.length; i += 200) {
+    batches.push(db.from("agents").select("id,name").in("id", ids.slice(i, i + 200)).abortSignal(signal));
+  }
+  const agents = (await Promise.all(batches)).flatMap(({ data, error }) => {
+    if (error) throw error;
+    return data ?? [];
+  });
+  return aggregate(agents, interactions, total.count);
 }

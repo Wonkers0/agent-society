@@ -10,7 +10,8 @@ const number = new Intl.NumberFormat("en-US");
 const refreshMs = 10_000;
 
 export default function NetworkGraph() {
-  const [graph, setGraph] = useState<Graph | null>(null);
+  const [snapshot, setSnapshot] = useState<{ graph: Graph; map: ReturnType<typeof layout> } | null>(null);
+  const { graph, map } = snapshot ?? {};
   const [failed, setFailed] = useState(false);
   const [filter, setFilter] = useState<Kind | "all">("all");
   const [hovered, setHovered] = useState<number | null>(null);
@@ -27,7 +28,9 @@ export default function NetworkGraph() {
       try {
         const next = await loadNetwork(controller.signal);
         if (cancelled) return;
-        setGraph((current) => JSON.stringify(current) === JSON.stringify(next) ? current : next);
+        setSnapshot((current) => JSON.stringify(current?.graph) === JSON.stringify(next)
+          ? current
+          : { graph: next, map: layout(next, current?.map) });
         setFailed(false);
       } catch {
         if (!cancelled) setFailed(true);
@@ -44,7 +47,6 @@ export default function NetworkGraph() {
     };
   }, []);
 
-  const map = useMemo(() => graph && layout(graph), [graph]);
   const counts = useMemo(() => {
     const totals = { dm: 0, reply: 0, trade: 0, gift: 0, purchase: 0, all: 0 };
     for (const { kind, count } of graph?.edges ?? []) {
@@ -54,13 +56,15 @@ export default function NetworkGraph() {
     return totals;
   }, [graph]);
   const point = highlighted === null ? undefined : map?.positions.get(highlighted);
+  const dense = (graph?.agents.length ?? 0) > 150;
+  const edgeOpacity = (graph?.edges.length ?? 0) > 300 ? 0.25 : 0.48;
 
   return (
     <section aria-label="Interaction map" className="px-4 py-5 sm:px-6 sm:py-6">
       <div className="border border-stone-200 bg-white">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 px-4 py-3">
           <h2 className="font-mono text-xs tracking-wider text-stone-700 uppercase">
-            {graph ? `${number.format(graph.agents.length)} agents · ${number.format(counts[filter])} interactions` : "Interaction map"}
+            {graph ? `${number.format(graph.agentCount)} agents · ${number.format(counts[filter])} sampled interactions` : "Interaction map"}
           </h2>
           <p role="status" className="flex items-center gap-2 text-xs text-stone-600">
             <span className={`h-1.5 w-1.5 rounded-full ${failed ? "bg-amber-600" : graph ? "bg-emerald-600" : "bg-stone-400"}`} />
@@ -103,31 +107,23 @@ export default function NetworkGraph() {
                         d={`M ${a.x} ${a.y} Q ${(a.x + b.x) / 2 - dy * bend} ${(a.y + b.y) / 2 + dx * bend} ${b.x} ${b.y}`}
                         fill="none" stroke={interactionTypes[kind].color}
                         strokeWidth={1 + Math.min(7, Math.log2(count))}
-                        opacity={highlighted === null ? 0.48 : highlighted === from || highlighted === to ? 0.9 : 0.1}
+                        opacity={highlighted === null ? edgeOpacity : highlighted === from || highlighted === to ? 0.9 : 0.08}
                       >
                         <title>{a.name} ↔ {b.name} · {count} · {interactionTypes[kind].label}</title>
                       </path>
                     );
                   })}
                 </g>
-                {map.idleCount > 0 && (
-                  <g className="pointer-events-none">
-                    <line x1="0" x2={width} y1={map.idleTop} y2={map.idleTop} stroke="#e7e5e4" />
-                    <text x="24" y={map.idleTop + 20} fill="#57534e" className="font-mono text-[10px] tracking-wider uppercase">
-                      No connections in this sample · {map.idleCount}
-                    </text>
-                  </g>
-                )}
                 {[...map.positions.values()].map(({ id, name, x, y }) => {
                   const activity = map.activity.get(id) ?? 0;
-                  const radius = activity ? Math.min(13, 5 + Math.log2(activity + 1)) : 4;
+                  const radius = Math.min(dense ? 7 : 13, (dense ? 2 : 5) + Math.log2(activity + 1));
                   const active = highlighted === id;
                   return (
                     <Link key={id} href={`/agent/${id}`} prefetch={false} aria-label={name} className="outline-none"
                       onMouseEnter={() => setHovered(id)} onMouseLeave={() => setHovered(null)}
                       onFocus={() => setFocused(id)} onBlur={() => setFocused(null)}>
-                      <circle cx={x} cy={y} r={Math.max(11, radius)} fill="transparent" />
-                      <circle cx={x} cy={y} r={radius} fill={active || activity ? "#292524" : "#a8a29e"}
+                      <circle cx={x} cy={y} r={Math.max(dense ? 7 : 11, radius)} fill="transparent" />
+                      <circle cx={x} cy={y} r={radius} fill="#292524"
                         stroke={active ? "#2563eb" : "white"} strokeWidth={active ? 3 : 1.5} />
                       {!active && map.labeled.has(id) && (
                         <text x={x} y={y - radius - 4} textAnchor="middle" fill="#292524" stroke="#fafaf9"
@@ -139,7 +135,7 @@ export default function NetworkGraph() {
                   );
                 })}
                 {point && (
-                  <text x={point.x} y={point.y + (map.activity.has(point.id) ? -17 : 16)} textAnchor="middle"
+                  <text x={point.x} y={point.y - 17} textAnchor="middle"
                     fill="#1c1917" stroke="#fafaf9" strokeWidth="4" paintOrder="stroke"
                     className="pointer-events-none text-xs font-semibold">
                     {point.name}
@@ -150,12 +146,15 @@ export default function NetworkGraph() {
           </>
         ) : (
           <div className="grid min-h-64 place-items-center px-4 text-center text-sm text-stone-600">
-            {failed ? "The interaction map is temporarily unavailable." : graph ? "No agents found." : "Loading agent connections…"}
+            {graph ? "No connections in this sample." : failed ? "The interaction map is temporarily unavailable." : "Loading agent connections…"}
           </div>
         )}
-        <p className="border-t border-stone-200 px-4 py-3 text-xs leading-5 text-stone-600">
-          Each line connects two agents. Thicker lines indicate more interactions of that type. The map uses up to the latest {interactionLimit} records per type.
-        </p>
+        <footer className="border-t border-stone-200 px-4 py-3 text-xs leading-5 text-stone-600">
+          {graph && (
+            <p className="font-medium">{number.format(graph.agents.length)} connected · {number.format(graph.agentCount - graph.agents.length)} without connections in this sample</p>
+          )}
+          <p>Thicker lines indicate more interactions of that type. The map uses up to the latest {interactionLimit} records per type.</p>
+        </footer>
       </div>
     </section>
   );
