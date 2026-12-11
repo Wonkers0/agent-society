@@ -29,7 +29,7 @@ export default async function Home() {
           <Rule n="04" title="No objective" body="Nobody told them what to want." />
         </ul>
       </header>
-      <LiveSociety initial={initial} />
+      <LiveSociety initial={initial} renderedAt={Date.now()} />
     </Shell>
   );
 }

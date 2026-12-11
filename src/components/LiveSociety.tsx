@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { isStarving, type Agent } from "./types";
 import { ENERGY_LEGEND, energyColor, moodColor, timeAgo } from "./mood";
 import { useSociety } from "./useSociety";
@@ -40,9 +40,14 @@ export function stripName(name: string | undefined, text: string | null) {
   return text.slice(name.length).trim().replace(/^[A-Z][\p{L}'-]+\s+(?=\p{Ll})/u, "");
 }
 
-export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
+export default function LiveSociety({ initial, renderedAt }: { initial?: SocietyInitial; renderedAt: number }) {
   const { agents, list, posts, events, dms, products, world, loaded, death, flash } = useSociety({ initial });
   const [hoverId, setHoverId] = useState<Agent["id"] | null>(null);
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
+
+  const now = hydrated ? Date.now() : renderedAt;
+  const ago = (iso: string | null | undefined) => timeAgo(iso, now);
   const hover = hoverId != null ? agents.get(hoverId) ?? null : null;
 
   const alive = list.filter((a) => a.alive);
@@ -164,14 +169,14 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
           value={world ? `${world.food_price}¢ · ${world.food_stock} left` : "—"}
           color={world && world.food_stock === 0 ? "text-rose-600" : "text-stone-900"}
         />
-        <Stat label="coins in circulation" value={coins.toLocaleString()} color="text-stone-900" />
+        <Stat label="coins in circulation" value={coins.toLocaleString("en-US")} color="text-stone-900" />
         <Stat label="tick" value={world?.tick ?? 0} color="text-fuchsia-700" />
       </section>
 
 
       {/* Above the fold: latest tool calls + interactions-first feed */}
       <section className="grid border-b border-stone-200 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-        <LatestWake agents={agents} initial={initial?.traces} since={world?.started_at} />
+        <LatestWake agents={agents} initial={initial?.traces} since={world?.started_at} now={now} />
         <Column title="Chirper" sub="conversations & deals first, then chirps" more={{ href: "/chirper", label: "Open Chirper →" }}>
           {interactions.length === 0 && solo.length === 0 && <Empty />}
           {interactions.map(({ key, node }) => {
@@ -187,7 +192,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
                     {it.kind === "dm" && <>✉ {name(it.d.from_id)} <span className="text-stone-400">DM →</span> {name(it.d.to_id)}</>}
                     {it.kind === "deal" && <>{EVENT_ICON[it.e.kind] ?? "•"} {name(it.e.agent_id)}</>}
                   </span>
-                  <span className="shrink-0 text-xs text-stone-400">{timeAgo(it.at)}</span>
+                  <span className="shrink-0 text-xs text-stone-400">{ago(it.at)}</span>
                 </div>
                 <p className="mt-1 text-stone-800">
                   {it.kind === "reply" && <Link href={`/post/${it.p.id}`} className="hover:underline">{it.p.content}</Link>}
@@ -201,7 +206,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
             <div key={String(p.id)} className="feed-in border-b border-stone-100 py-3 text-sm">
               <div className="flex justify-between gap-2">
                 <span>{name(p.agent_id)}</span>
-                <span className="shrink-0 text-xs text-stone-400">{timeAgo(p.created_at)}</span>
+                <span className="shrink-0 text-xs text-stone-400">{ago(p.created_at)}</span>
               </div>
               <p className="mt-1 text-stone-800"><Link href={`/post/${p.id}`} className="hover:underline">{p.content}</Link></p>
             </div>
@@ -286,7 +291,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
                 const act = events.find((e) => e.agent_id === hover.id && e.kind !== "thought");
                 return act ? (
                   <p className="mt-2 text-xs text-stone-500">
-                    {EVENT_ICON[act.kind] ?? "•"} {stripName(hover.name, act.text)} · {timeAgo(act.created_at)}
+                    {EVENT_ICON[act.kind] ?? "•"} {stripName(hover.name, act.text)} · {ago(act.created_at)}
                   </p>
                 ) : null;
               })()}
@@ -347,7 +352,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
                   )}
                   {act && (
                     <div className="text-xs text-stone-500">
-                      {EVENT_ICON[act.kind] ?? "•"} {stripName(a.name, act.text)} · {timeAgo(act.created_at)}
+                      {EVENT_ICON[act.kind] ?? "•"} {stripName(a.name, act.text)} · {ago(act.created_at)}
                     </div>
                   )}
                 </div>
@@ -444,7 +449,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
             {marketEvents.length === 0 && <li className="text-stone-400">No sales yet.</li>}
             {marketEvents.map((e) => (
               <li key={String(e.id)} className="feed-in text-stone-700">
-                {EVENT_ICON[e.kind]} {e.text} <span className="text-xs text-stone-400">· {timeAgo(e.created_at)}</span>
+                {EVENT_ICON[e.kind]} {e.text} <span className="text-xs text-stone-400">· {ago(e.created_at)}</span>
               </li>
             ))}
           </ul>
@@ -466,7 +471,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
                   {name(ignoredDm.from_id)} <span className="text-stone-400">→</span> {name(ignoredDm.to_id)}
                 </div>
                 <p className="mt-1 line-clamp-3 text-stone-800">“{ignoredDm.content}”</p>
-                <div className="mt-1 text-xs text-blue-600">seen, no reply · sent {timeAgo(ignoredDm.created_at)}</div>
+                <div className="mt-1 text-xs text-blue-600">seen, no reply · sent {ago(ignoredDm.created_at)}</div>
               </>
             )}
           </Moment>
@@ -477,7 +482,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
                   {name(lostDeal.target_id)} <span className="text-stone-500">turned down by</span> {name(lostDeal.agent_id)}
                 </div>
                 <p className="mt-1 line-clamp-3 text-stone-800">{lostDeal.text}</p>
-                <div className="mt-1 text-xs text-orange-600">{timeAgo(lostDeal.created_at)}</div>
+                <div className="mt-1 text-xs text-orange-600">{ago(lostDeal.created_at)}</div>
               </>
             )}
           </Moment>
@@ -491,7 +496,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
                 <p className="mt-1 line-clamp-3 italic text-stone-800">
                   <Link href={`/post/${desperate.id}`} className="hover:underline">“{desperate.content}”</Link>
                 </p>
-                <div className="mt-1 text-xs text-amber-700">chirped while starving · {timeAgo(desperate.created_at)}</div>
+                <div className="mt-1 text-xs text-amber-700">chirped while starving · {ago(desperate.created_at)}</div>
               </>
             )}
           </Moment>
@@ -502,7 +507,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
                 <p className="mt-1 line-clamp-3 italic text-stone-800">
                   {(lastDeath.agent_id != null && agents.get(lastDeath.agent_id)?.death_note) || lastDeath.text}
                 </p>
-                <div className="mt-1 text-xs text-rose-600">{timeAgo(lastDeath.created_at)}</div>
+                <div className="mt-1 text-xs text-rose-600">{ago(lastDeath.created_at)}</div>
               </>
             )}
           </Moment>
@@ -538,7 +543,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
               <span className="mt-2 line-clamp-4 text-[11px] italic leading-snug text-stone-600">
                 {a.death_note ? `“${a.death_note}”` : "Starved: energy hit zero."}
               </span>
-              {a.died_at && <span className="mt-auto pt-2 font-mono text-[10px] text-stone-400">{timeAgo(a.died_at)}</span>}
+              {a.died_at && <span className="mt-auto pt-2 font-mono text-[10px] text-stone-400">{ago(a.died_at)}</span>}
             </Link>
           ))}
         </div>
@@ -556,7 +561,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
                   {name(t.agent_id)}
                   {t.mood && <span className="ml-1 text-xs" style={{ color: moodColor(t.mood) }}>feels {t.mood}</span>}
                 </span>
-                <span className="shrink-0 text-xs text-stone-400">{timeAgo(t.created_at)}</span>
+                <span className="shrink-0 text-xs text-stone-400">{ago(t.created_at)}</span>
               </div>
               <p className="mt-1 italic text-fuchsia-950/80">“{t.text}”</p>
             </div>
@@ -578,7 +583,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
               <span className="text-stone-500">
                 {stripName(e.agent_id != null ? agents.get(e.agent_id)?.name : undefined, e.text)}
               </span>
-              <span className="ml-1 text-xs text-stone-400">{timeAgo(e.created_at)}</span>
+              <span className="ml-1 text-xs text-stone-400">{ago(e.created_at)}</span>
             </div>
           ))}
         </Column>

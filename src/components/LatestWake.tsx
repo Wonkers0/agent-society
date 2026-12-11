@@ -34,10 +34,12 @@ export default function LatestWake({
   agents,
   initial,
   since,
+  now,
 }: {
   agents: Map<Agent["id"], Agent>;
   initial?: unknown[];
   since?: string | null;
+  now: number;
 }) {
   const fresh = (t: Trace) => !since || t.created_at >= since;
   const init = ((initial ?? []) as Trace[]).filter(fresh);
@@ -117,7 +119,7 @@ export default function LatestWake({
                 {a.name}
               </Link>
               <div className="text-xs text-stone-500">
-                {timeAgo(t.created_at)} · energy {a.energy}/100 · {a.coins}¢{mood ? ` · mood: ${mood}` : ""}
+                {timeAgo(t.created_at, now)} · energy {a.energy}/100 · {a.coins}¢{mood ? ` · mood: ${mood}` : ""}
               </div>
             </div>
           </div>
