@@ -8,6 +8,7 @@ import { useSociety } from "./useSociety";
 import { Avatar } from "./Chirp";
 import { Label } from "./Shell";
 import LatestWake from "./LatestWake";
+import FoodBook from "./FoodBook";
 
 export const EVENT_ICON: Record<string, string> = {
   death: "☠",
@@ -24,6 +25,7 @@ export const EVENT_ICON: Record<string, string> = {
   like: "♥",
   build: "🔨",
   purchase: "🛍️",
+  order: "📋",
 };
 
 const KIND_ICON: Record<string, string> = { tool: "🛠", shelter: "🏠", art: "🎨" };
@@ -58,7 +60,7 @@ export default function LiveSociety() {
     ? asc.reduce((n, a, i) => n + (2 * (i + 1) - asc.length - 1) * Math.max(0, a.coins), 0) / (asc.length * totalCoins)
     : 0;
   const market = products.filter((p) => p.stock > 0).sort((x, y) => y.sold - x.sold || y.price - x.price).slice(0, 8);
-  const marketEvents = events.filter((e) => e.kind === "build" || e.kind === "purchase").slice(0, 8);
+  const marketEvents = events.filter((e) => ["build", "purchase", "order", "trade"].includes(e.kind)).slice(0, 8);
   const graves = list
     .filter((a) => !a.alive)
     .sort((x, y) => (y.died_at ?? "").localeCompare(x.died_at ?? ""));
@@ -429,6 +431,7 @@ export default function LiveSociety() {
           </div>
         </div>
         <div className="border-t border-stone-200 p-6 lg:border-l lg:border-t-0">
+          <FoodBook agents={agents} />
           <Label>Deals on the floor</Label>
           <ul className="mt-3 space-y-2 text-sm">
             {marketEvents.length === 0 && <li className="text-stone-400">No sales yet.</li>}

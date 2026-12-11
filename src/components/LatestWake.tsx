@@ -20,8 +20,9 @@ function score(t: Trace) {
 }
 
 function happened(s: Step): string {
-  const r = s.result as { happened?: string[]; result?: string } | string | null | undefined;
+  const r = s.result as { happened?: string[]; result?: string; error?: string; code?: string } | string | null | undefined;
   if (r && typeof r === "object") {
+    if (r.error) return `error: ${r.error}`;
     if (r.happened?.length) return r.happened.join(" ");
     if (r.result) return r.result;
   }
