@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import LiveEventToasts from "@/components/LiveEventToasts";
 import LiveSociety from "@/components/LiveSociety";
 import Shell, { Label } from "@/components/Shell";
 import { loadSociety } from "@/lib/society-server";
@@ -32,6 +33,7 @@ export default function Home() {
       <Suspense fallback={<p role="status" className="px-6 py-4 text-sm text-stone-600">Loading the Town…</p>}>
         <Town />
       </Suspense>
+      <LiveEventToasts />
     </Shell>
   );
 }
