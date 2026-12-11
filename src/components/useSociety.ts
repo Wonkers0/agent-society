@@ -50,55 +50,29 @@ export function useSociety({ posts: postLimit = 80, initial }: { posts?: number;
   }, []);
 
   useEffect(() => {
+    const t = setInterval(() => setTick((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  // Polls (through the CDN-cached read proxy) instead of Realtime, whose WAL decoding was the top database cost.
+  useEffect(() => {
     const sb = supabaseBrowser();
-    let cancelled = false;
-    (async () => {
-      const [p, e, w, d] = await Promise.all([
-        sb.from("posts").select("*,parent:reply_to(agent_id)").order("created_at", { ascending: false }).limit(postLimit),
-        sb.from("events").select("*").order("created_at", { ascending: false }).limit(300),
-        sb.from("world").select("*").eq("id", 1).maybeSingle(),
-        sb.from("dms").select("*").order("created_at", { ascending: false }).limit(300),
+    return pollVisible(async (signal) => {
+      const [p, e, w, d, pr] = await Promise.all([
+        sb.from("posts").select("*,parent:reply_to(agent_id)").order("created_at", { ascending: false }).limit(postLimit).abortSignal(signal),
+        sb.from("events").select("*").order("created_at", { ascending: false }).limit(300).abortSignal(signal),
+        sb.from("world").select("*").eq("id", 1).abortSignal(signal).maybeSingle(),
+        sb.from("dms").select("*").order("created_at", { ascending: false }).limit(300).abortSignal(signal),
+        sb.from("products").select("*").order("sold", { ascending: false }).limit(200).abortSignal(signal),
       ]);
-      if (cancelled) return;
-      if (p.data) setPosts(p.data as Post[]);
-      if (e.data) setEvents(e.data as SimEvent[]);
+      if (signal.aborted) return;
+      if (p.data) setPosts((l) => merge(l, p.data as Post[], postLimit));
+      if (e.data) setEvents((l) => merge(l, e.data as SimEvent[], 300));
       if (w.data) setWorld((cur) => newerWorld(cur, w.data as World));
-      if (d.data) setDms(d.data as Dm[]);
-      const pr = await sb.from("products").select("*").order("sold", { ascending: false }).limit(200);
+      if (d.data) setDms((l) => merge(l, d.data as Dm[], 300));
       if (pr.data) setProducts(pr.data as Product[]);
       setLoaded(true);
-    })();
-
-    const ch = sb
-      .channel(`society-${Math.random()}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "posts" }, (msg) => {
-        const row = msg.new as Post;
-        if (row?.id) setPosts((l) => upsert(l, row, postLimit));
-      })
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "events" }, (msg) => {
-        const row = msg.new as SimEvent;
-        if (!row?.id) return;
-        setEvents((l) => upsert(l, row, 300));
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "dms" }, (msg) => {
-        const row = msg.new as Dm;
-        if (row?.id) setDms((l) => upsert(l, row, 300));
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "products" }, (msg) => {
-        const row = msg.new as Product;
-        if (row?.id) setProducts((l) => upsert(l, row, 200));
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "world" }, (msg) => {
-        if ((msg.new as World)?.id) setWorld((cur) => newerWorld(cur, msg.new as World));
-      })
-      .subscribe();
-
-    const t = setInterval(() => setTick((n) => n + 1), 1000);
-    return () => {
-      cancelled = true;
-      clearInterval(t);
-      sb.removeChannel(ch);
-    };
+    }, 4000);
   }, [postLimit]);
 
   const list = useMemo(() => Array.from(agents.values()), [agents]);
@@ -107,6 +81,12 @@ export function useSociety({ posts: postLimit = 80, initial }: { posts?: number;
     [events],
   );
   return { agents, list, posts, events: readableEvents, dms, products, world, loaded, flash };
+}
+
+// Newest-first merge of a polled page into the current list, keeping rows the page no longer covers.
+function merge<T extends { id: unknown; created_at: string }>(list: T[], fresh: T[], max: number): T[] {
+  const ids = new Set(fresh.map((x) => x.id));
+  return [...fresh, ...list.filter((x) => !ids.has(x.id))].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, max);
 }
 
 // Ignore stale world rows (cached snapshots, out-of-order events) so the tick never runs backwards within a run.

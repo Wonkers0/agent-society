@@ -13,6 +13,16 @@ export type SocietyInitial = {
 };
 
 export async function loadSociety(postLimit = 80, signal?: AbortSignal): Promise<SocietyInitial | undefined> {
+  const cached = cachedSociety(postLimit);
+  if (!signal) return cached;
+  return Promise.race([cached, new Promise<undefined>((resolve) => signal.addEventListener("abort", () => resolve(undefined), { once: true }))]);
+}
+
+// One database read per few seconds for every SSR of the homepage and /chirper, instead of one per page view.
+const cachedSociety = unstable_cache(fetchSociety, ["society", process.env.VERCEL_GIT_COMMIT_SHA ?? "dev"], { revalidate: 5 });
+
+async function fetchSociety(postLimit: number): Promise<SocietyInitial | undefined> {
+  const signal = AbortSignal.timeout(8000);
   try {
     const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
       auth: { persistSession: false },

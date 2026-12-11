@@ -6,6 +6,7 @@ import { supabaseBrowser } from "@/lib/supabase-browser";
 import {
   advanceToast, createToastQueue, eventToast, soldOutToast, toastText, TOAST_INTERVAL_MS, type ToastEvent, type VisibleToast,
 } from "./live-event-toast";
+import { pollVisible } from "./poll-visible";
 import type { Product } from "./types";
 
 export default function LiveEventToasts() {
@@ -14,15 +15,28 @@ export default function LiveEventToasts() {
   useEffect(() => {
     const sb = supabaseBrowser();
     const queue = createToastQueue();
-    const channel = sb
-      .channel(`live-event-toasts-${Math.random()}`)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "events", filter: "kind=in.(death,reject,trade,gift,hunt,cook)" }, (message) => {
-        queue.add(eventToast(message.new as ToastEvent));
-      })
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "products", filter: "stock=eq.0" }, (message) => {
-        queue.add(soldOutToast(message.new as Product, message.old));
-      })
-      .subscribe();
+    const seen = new Set<string>();
+    let seeded = false;
+    const stopPolling = pollVisible(async (signal) => {
+      const [e, p] = await Promise.all([
+        sb.from("events").select("*").in("kind", ["death", "reject", "trade", "gift", "hunt", "cook"]).order("id", { ascending: false }).limit(40).abortSignal(signal),
+        sb.from("products").select("*").eq("stock", 0).order("id", { ascending: false }).limit(50).abortSignal(signal),
+      ]);
+      if (signal.aborted || e.error || p.error) return;
+      for (const row of [...(e.data as ToastEvent[])].reverse()) {
+        const key = `e${row.id}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (seeded) queue.add(eventToast(row));
+      }
+      for (const row of p.data as Product[]) {
+        const key = `p${row.id}-${row.sold}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (seeded) queue.add(soldOutToast(row, {}));
+      }
+      seeded = true;
+    }, 5000);
     const timer = setInterval(() => {
       const batch = queue.take();
       const now = Date.now();
@@ -31,7 +45,7 @@ export default function LiveEventToasts() {
 
     return () => {
       clearInterval(timer);
-      void sb.removeChannel(channel);
+      stopPolling();
     };
   }, []);
 

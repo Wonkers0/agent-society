@@ -37,42 +37,31 @@ export default function AgentProfile({ id }: { id: string }) {
       setMissing(!data);
       setAgent(data ? firstName(data as Agent) : null);
     });
-    (async () => {
-      const [p, d, e, all] = await Promise.all([
-        sb.from("posts").select("*").eq("agent_id", id).order("created_at", { ascending: false }).limit(80),
-        sb.from("dms").select("*").or(`from_id.eq.${id},to_id.eq.${id}`).order("created_at", { ascending: false }).limit(200),
-        sb.from("events").select("*").or(`agent_id.eq.${id},target_id.eq.${id}`).order("created_at", { ascending: false }).limit(200),
-        sb.from("agents").select("id,name,emoji,handle,alive,energy").limit(5000),
+    sb.from("agents").select("id,name,emoji,handle,alive,energy").limit(5000).then(({ data }) =>
+      setPeople(new Map(((data as Agent[]) ?? []).map((x) => [x.id, firstName(x)]))));
+    const knownParents = new Set<string>();
+    const stopActivity = pollVisible(async (signal) => {
+      const [p, d, e] = await Promise.all([
+        sb.from("posts").select("*").eq("agent_id", id).order("created_at", { ascending: false }).limit(80).abortSignal(signal),
+        sb.from("dms").select("*").or(`from_id.eq.${id},to_id.eq.${id}`).order("created_at", { ascending: false }).limit(200).abortSignal(signal),
+        sb.from("events").select("*").or(`agent_id.eq.${id},target_id.eq.${id}`).order("created_at", { ascending: false }).limit(200).abortSignal(signal),
       ]);
+      if (signal.aborted) return;
       const ps = (p.data as Post[]) ?? [];
-      setPosts(ps);
-      setDms((d.data as Dm[]) ?? []);
-      setEvents((e.data as SimEvent[]) ?? []);
-      setPeople(new Map(((all.data as Agent[]) ?? []).map((x) => [x.id, firstName(x)])));
-      const ids = ps.map((x) => x.reply_to).filter((x) => x != null);
+      if (p.data) setPosts(ps);
+      if (d.data) setDms(d.data as Dm[]);
+      if (e.data) setEvents(e.data as SimEvent[]);
+      const ids = [...new Set(ps.map((x) => x.reply_to).filter((x) => x != null).map(String))].filter((x) => !knownParents.has(x));
       if (ids.length) {
-        const r = await sb.from("posts").select("*").in("id", ids as (string | number)[]);
-        setParents(new Map(((r.data as Post[]) ?? []).map((x) => [String(x.id), x])));
+        const r = await sb.from("posts").select("*").in("id", ids).abortSignal(signal);
+        if (!r.data) return;
+        ids.forEach((x) => knownParents.add(x));
+        setParents((m) => new Map([...m, ...((r.data as Post[]).map((x) => [String(x.id), x] as const))]));
       }
-    })();
-
-    const ch = sb
-      .channel(`agent-${id}`)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "posts", filter: `agent_id=eq.${id}` }, (m) =>
-        setPosts((l) => [m.new as Post, ...l]),
-      )
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "events", filter: `agent_id=eq.${id}` }, (m) =>
-        setEvents((l) => [m.new as SimEvent, ...l]),
-      )
-      .on("postgres_changes", { event: "*", schema: "public", table: "dms" }, (m) => {
-        const r = m.new as Dm;
-        if (String(r.from_id) === id || String(r.to_id) === id)
-          setDms((l) => (l.some((x) => x.id === r.id) ? l.map((x) => (x.id === r.id ? r : x)) : [r, ...l]));
-      })
-      .subscribe();
+    }, 8000);
     return () => {
       stopPolling();
-      sb.removeChannel(ch);
+      stopActivity();
     };
   }, [id]);
 

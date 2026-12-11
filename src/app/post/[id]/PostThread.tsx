@@ -4,13 +4,10 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Chirp } from "@/components/Chirp";
 import type { Post } from "@/components/types";
+import { pollVisible } from "@/components/poll-visible";
 import { useRenderClock } from "@/components/useRenderClock";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { loadThread, type Thread } from "./thread";
-
-function postIds(thread: Thread | null | undefined, id: string) {
-  return new Set([id, ...(thread?.replies.map((p) => String(p.id)) ?? [])]);
-}
 
 export default function PostThread({ id, initial, renderedAt }: { id: string; initial?: Thread; renderedAt: number }) {
   const now = useRenderClock(renderedAt);
@@ -20,55 +17,20 @@ export default function PostThread({ id, initial, renderedAt }: { id: string; in
 
   useEffect(() => {
     const sb = supabaseBrowser();
-    let known = postIds(initial, id);
-    let parentId = String(initial?.parent?.id);
     let cancelled = false;
-    let loading = false;
-    let pending = false;
-
-    const refresh = async () => {
+    const stopPolling = pollVisible(async () => {
+      const next = await loadThread(sb, id).catch(() => undefined);
       if (cancelled) return;
-      if (loading) {
-        pending = true;
+      if (next === undefined) {
+        setUnavailable(true);
         return;
       }
-      loading = true;
-      try {
-        const next = await loadThread(sb, id).catch(() => undefined);
-        if (cancelled) return;
-        if (next === undefined) {
-          setUnavailable(true);
-          return;
-        }
-        known = postIds(next, id);
-        parentId = String(next?.parent?.id);
-        setUnavailable(false);
-        setThread(next);
-      } finally {
-        loading = false;
-        if (pending) {
-          pending = false;
-          void refresh();
-        }
-      }
-    };
-
-    const channel = sb
-      .channel(`post-thread-${id}-${Math.random()}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "posts" }, (change) => {
-        const row = (change.eventType === "DELETE" ? change.old : change.new) as Partial<Post>;
-        if (row.id != null && (String(row.id) === parentId || known.has(String(row.id)) || (row.reply_to != null && (loading || known.has(String(row.reply_to)))))) {
-          void refresh();
-        }
-      })
-      .subscribe((status) => {
-        if (status === "SUBSCRIBED") void refresh();
-      });
-    if (initial === undefined) void refresh();
-
+      setUnavailable(false);
+      setThread(next);
+    }, 5000);
     return () => {
       cancelled = true;
-      void sb.removeChannel(channel);
+      stopPolling();
     };
   }, [id, initial, attempt]);
 

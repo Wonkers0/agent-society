@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import Link from "next/link";
+import { unstable_cache } from "next/cache";
 import Shell, { Label } from "@/components/Shell";
 import Refresh from "./Refresh";
 
@@ -80,7 +81,7 @@ async function load() {
     foodPrice: world?.food_price as number | undefined, foodStock: world?.food_stock as number | undefined,
     wildFood: world?.wild_food as number | undefined,
     topAgents: top.map(([id, n]) => ({ id, name: names.get(id) ?? `#${id}`, n })),
-    tools: sorted(tools), toolFails,
+    tools: sorted(tools), toolFails: [...toolFails],
     agents: agentTotal, alive: agentTotal - deadTotal, deadTotal, dead,
     dms, offers, offersAccepted, offersRejected, offersOpen, gifts, posts, purchases, products,
   };
@@ -100,20 +101,24 @@ function pct(n: number, d: number) {
   return d ? `${Math.round((n / d) * 100)}%` : "–";
 }
 
+// Shared by every viewer and refresh for 20s: the page runs ~25 exact counts over the run's tables.
+const cachedLoad = unstable_cache(load, ["stats", process.env.VERCEL_GIT_COMMIT_SHA ?? "dev"], { revalidate: 20 });
+
 export default async function StatsPage() {
-  const s = await load();
+  const loaded = await cachedLoad();
+  const s = { ...loaded, toolFails: new Map(loaded.toolFails) };
   const max = s.tools[0]?.[1] ?? 1;
   const topMax = s.topAgents[0]?.n ?? 1;
 
   return (
     <Shell tab="stats">
-      <Refresh />
+      <Refresh every={20000} />
       <main>
         <header className="border-b border-stone-200 px-5 py-8 sm:px-8">
           <Label>Stats / What GPT-6 Luna does</Label>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight text-stone-900 sm:text-4xl">Behavior, counted</h1>
           <p className="mt-2 max-w-2xl text-sm text-stone-600">
-            Every tool call the agents made in the current run (since {new Date(s.since).toISOString().slice(11, 16)} UTC), counted live from the database. Refreshes every 15 seconds.
+            Every tool call the agents made in the current run (since {new Date(s.since).toISOString().slice(11, 16)} UTC), counted live from the database. Refreshes every 20 seconds.
           </p>
         </header>
 
