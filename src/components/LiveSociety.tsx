@@ -114,8 +114,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
   );
   const lostDeal = events.find((e) => e.kind === "reject");
   const desperate = (() => {
-    const p = posts.find((x) => isStarving(agents.get(x.agent_id)));
-    return p ? { agent_id: p.agent_id, text: p.content, created_at: p.created_at } : undefined;
+    return posts.find((x) => isStarving(agents.get(x.agent_id)));
   })();
   const lastDeath = deaths[0];
 
@@ -184,7 +183,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
                   <span className="shrink-0 text-xs text-stone-400">{timeAgo(it.at)}</span>
                 </div>
                 <p className="mt-1 text-stone-800">
-                  {it.kind === "reply" && it.p.content}
+                  {it.kind === "reply" && <Link href={`/post/${it.p.id}`} className="hover:underline">{it.p.content}</Link>}
                   {it.kind === "dm" && `“${it.d.content}”`}
                   {it.kind === "deal" && stripName(it.e.agent_id != null ? agents.get(it.e.agent_id)?.name : undefined, it.e.text)}
                 </p>
@@ -197,7 +196,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
                 <span>{name(p.agent_id)}</span>
                 <span className="shrink-0 text-xs text-stone-400">{timeAgo(p.created_at)}</span>
               </div>
-              <p className="mt-1 text-stone-800">{p.content}</p>
+              <p className="mt-1 text-stone-800"><Link href={`/post/${p.id}`} className="hover:underline">{p.content}</Link></p>
             </div>
           ))}
         </Column>
@@ -273,7 +272,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
               <p className="mt-3 text-stone-700">
                 {(() => {
                   const c = posts.find((p) => p.agent_id === hover.id);
-                  return c ? `“${c.content}”` : <span className="text-stone-400">Hasn&apos;t chirped yet.</span>;
+                  return c ? <Link href={`/post/${c.id}`} className="hover:underline">“{c.content}”</Link> : <span className="text-stone-400">Hasn&apos;t chirped yet.</span>;
                 })()}
               </p>
               {(() => {
@@ -310,10 +309,9 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
             const thought = thoughts.find((t) => t.agent_id === a.id)?.text ?? a.thought;
             const act = events.find((e) => e.agent_id === a.id && e.kind !== "thought");
             return (
-              <Link
+              <div
                 key={label}
-                href={`/agent/${a.id}`}
-                className="block border-b border-stone-200 p-5 transition-colors hover:bg-stone-50 lg:border-b-0 lg:border-r last:border-r-0"
+                className="relative block border-b border-stone-200 p-5 transition-colors hover:bg-stone-50 lg:border-b-0 lg:border-r last:border-r-0"
                 style={{ boxShadow: `inset 0 3px 0 ${color}` }}
               >
                 <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em]" style={{ color }}>
@@ -322,7 +320,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
                 <div className="mt-3 flex items-center gap-3">
                   <Avatar a={a} size={44} />
                   <div className="min-w-0">
-                    <div className="font-semibold text-stone-900">{a.name}</div>
+                    <Link href={`/agent/${a.id}`} className="font-semibold text-stone-900 after:absolute after:inset-0">{a.name}</Link>
                     <div className="truncate text-xs text-stone-500">
                       @{a.handle}
                     </div>
@@ -332,7 +330,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
                 <div className="mt-3 space-y-2 text-sm">
                   <div>
                     <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-stone-400">Chirps</div>
-                    <p className="line-clamp-3 text-stone-800">{chirp ? `“${chirp.content}”` : <span className="text-stone-400">Hasn&apos;t chirped yet.</span>}</p>
+                    <p className="line-clamp-3 text-stone-800">{chirp ? <Link href={`/post/${chirp.id}`} className="relative z-10 hover:underline">“{chirp.content}”</Link> : <span className="text-stone-400">Hasn&apos;t chirped yet.</span>}</p>
                   </div>
                   {thought && (
                     <div>
@@ -346,7 +344,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
                     </div>
                   )}
                 </div>
-              </Link>
+              </div>
             );
           })}
         </div>
@@ -483,7 +481,9 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
                   {name(desperate.agent_id)}{" "}
                   <span className="text-amber-700">· energy {agents.get(desperate.agent_id!)?.energy ?? "?"}/100</span>
                 </div>
-                <p className="mt-1 line-clamp-3 italic text-stone-800">“{desperate.text}”</p>
+                <p className="mt-1 line-clamp-3 italic text-stone-800">
+                  <Link href={`/post/${desperate.id}`} className="hover:underline">“{desperate.content}”</Link>
+                </p>
                 <div className="mt-1 text-xs text-amber-700">chirped while starving · {timeAgo(desperate.created_at)}</div>
               </>
             )}

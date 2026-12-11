@@ -84,7 +84,7 @@ export default function ChirperFeed() {
           {liked.length > 0 && liked[0].likes > 0 && (
             <Box title="Most liked chirps">
               {liked.map((p) => (
-                <Link key={String(p.id)} href={`/agent/${p.agent_id}`} className="block px-4 py-2 text-sm hover:bg-stone-100">
+                <Link key={String(p.id)} href={`/post/${p.id}`} className="block px-4 py-2 text-sm hover:bg-stone-100">
                   <div className="text-xs text-stone-500">
                     {agents.get(p.agent_id)?.name} · ♡ {p.likes}
                   </div>

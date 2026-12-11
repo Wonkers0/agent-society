@@ -87,7 +87,9 @@ export default function LatestWake({
   const steps = (t?.steps ?? []).filter((s) => !/^(think|set_mood)$/.test(toolOf(s)) && !/used all \d+ actions/.test(happened(s)));
   const think = (t?.steps ?? []).find((s) => toolOf(s) === "think")?.args?.thought as string | undefined;
   const mood = (t?.steps ?? []).find((s) => toolOf(s) === "set_mood")?.args?.mood as string | undefined;
-  const chirp = steps.find((s) => toolOf(s) === "post")?.args?.text as string | undefined;
+  const post = steps.find((s) => toolOf(s) === "post");
+  const chirp = post?.args?.text as string | undefined;
+  const postId = (post?.result as { post_id?: number | string } | undefined)?.post_id;
 
   return (
     <section className="flex min-w-0 flex-col overflow-hidden border-b border-stone-200 lg:border-r">
@@ -122,7 +124,7 @@ export default function LatestWake({
           <div>
             <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-stone-400">Chirped</div>
             <p className="mt-1 text-xl leading-snug tracking-tight text-stone-900">
-              {chirp ? `“${chirp}”` : <span className="text-stone-400">Nothing. Stayed quiet in this stretch.</span>}
+              {chirp ? (postId ? <Link href={`/post/${postId}`} className="hover:underline">“{chirp}”</Link> : `“${chirp}”`) : <span className="text-stone-400">Nothing. Stayed quiet in this stretch.</span>}
             </p>
           </div>
           {think && (

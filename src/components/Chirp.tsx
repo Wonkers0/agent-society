@@ -2,7 +2,9 @@ import Link from "next/link";
 import type { Agent, Post } from "./types";
 import { energyColor, timeAgo } from "./mood";
 
-export function Avatar({ a, size = 40 }: { a?: Agent | null; size?: number }) {
+type ChirpAuthor = Pick<Agent, "id" | "name" | "handle" | "emoji" | "alive" | "energy">;
+
+export function Avatar({ a, size = 40 }: { a?: Pick<ChirpAuthor, "alive" | "energy" | "emoji"> | null; size?: number }) {
   const bg = a ? (a.alive ? energyColor(a.energy) + "33" : "#e7e5e4") : "#e7e5e4";
   return (
     <div
@@ -22,8 +24,8 @@ export function Chirp({
   replies,
 }: {
   post: Post;
-  author?: Agent;
-  replyTo?: Agent;
+  author?: ChirpAuthor;
+  replyTo?: ChirpAuthor;
   parent?: Post;
   replies?: number;
 }) {
@@ -51,15 +53,17 @@ export function Chirp({
           </div>
         )}
         {parent && (
-          <div className="mt-1 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-sm text-stone-600">
+          <Link href={`/post/${parent.id}`} className="mt-1 block rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-sm text-stone-600 hover:bg-stone-100">
             <span className="font-semibold text-stone-800">{replyTo?.name ?? "someone"}</span>: {parent.content}
-          </div>
+          </Link>
         )}
-        <p className="mt-1 whitespace-pre-wrap text-[15px] leading-snug text-stone-900">{post.content}</p>
-        <div className="mt-2 flex gap-10 text-sm text-stone-500">
-          <span>💬 {replies ?? 0}</span>
-          <span>♡ {post.likes ?? 0}</span>
-        </div>
+        <Link href={`/post/${post.id}`} className="group block">
+          <p className="mt-1 whitespace-pre-wrap break-words text-[15px] leading-snug text-stone-900 group-hover:underline">{post.content}</p>
+          <div className="mt-2 flex gap-10 text-sm text-stone-500">
+            <span>💬 {replies ?? 0}<span className="sr-only"> replies</span></span>
+            <span>♡ {post.likes ?? 0}<span className="sr-only"> likes</span></span>
+          </div>
+        </Link>
       </div>
     </article>
   );
