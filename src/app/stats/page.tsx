@@ -41,7 +41,7 @@ async function load() {
   const run = (q: any) => q.gte("created_at", since); // eslint-disable-line @typescript-eslint/no-explicit-any
 
   const traces: TraceRow[] = [];
-  for (let after = 0; traces.length < 50000; ) {
+  for (let after = 0; traces.length < 500000; ) {
     const { data, error } = await db.from("traces").select("id,agent_id,steps").gte("created_at", since).gt("id", after).order("id").limit(PAGE);
     if (error) throw new Error(error.message);
     if (!data?.length) break;
@@ -50,8 +50,14 @@ async function load() {
     after = data[data.length - 1].id;
   }
 
-  const [agents, dms, offers, offersAccepted, offersRejected, offersOpen, gifts, posts, purchases, products] = await Promise.all([
-    db.from("agents").select("id,name,alive,died_at,death_note").order("id").limit(1000),
+  const [agentTotal, deadTotal, deadRows, orders, openBuy, openSell, filledOrders, dms, offers, offersAccepted, offersRejected, offersOpen, gifts, posts, purchases, products] = await Promise.all([
+    count("agents"),
+    count("agents", (q) => q.eq("alive", false)),
+    db.from("agents").select("id,name,died_at,death_note").eq("alive", false).order("died_at", { ascending: false, nullsFirst: false }).limit(200),
+    count("food_orders", run),
+    count("food_orders", (q) => run(q).eq("status", "open").eq("side", "buy")),
+    count("food_orders", (q) => run(q).eq("status", "open").eq("side", "sell")),
+    count("food_orders", (q) => run(q).eq("status", "filled")),
     count("dms", run),
     count("offers", run),
     count("offers", (q) => run(q).eq("status", "accepted")),
@@ -62,8 +68,6 @@ async function load() {
     count("events", (q) => run(q).eq("kind", "purchase")),
     count("products", run),
   ]);
-  const { data: orders } = await run(db.from("food_orders").select("side,status")).limit(10000);
-  const orderRows = (orders ?? []) as { side: string; status: string }[];
 
   const tools = new Map<string, number>();
   const toolFails = new Map<string, number>();
@@ -80,22 +84,20 @@ async function load() {
     }
   }
 
-  const all = agents.data ?? [];
-  const names = new Map(all.map((a) => [String(a.id), String(a.name).split(" ")[0]]));
-  const dead = all.filter((a) => !a.alive && (!a.died_at || a.died_at >= since)).sort((a, b) => String(b.died_at).localeCompare(String(a.died_at)));
+  const top = sorted(perAgent).slice(0, 10);
+  const { data: topRows } = top.length ? await db.from("agents").select("id,name").in("id", top.map(([id]) => id)) : { data: [] };
+  const names = new Map((topRows ?? []).map((a) => [String(a.id), String(a.name).split(" ")[0]]));
+  const dead = deadRows.data ?? [];
 
   return {
     since, steps, fails, active: perAgent.size,
     fills: (tools.get("fill_order") ?? 0) - (toolFails.get("fill_order") ?? 0),
-    orders: orderRows.length,
-    openBuy: orderRows.filter((o) => o.status === "open" && o.side === "buy").length,
-    openSell: orderRows.filter((o) => o.status === "open" && o.side === "sell").length,
-    filledOrders: orderRows.filter((o) => o.status === "filled").length,
+    orders, openBuy, openSell, filledOrders,
     foodPrice: world?.food_price as number | undefined, foodStock: world?.food_stock as number | undefined,
     wildFood: world?.wild_food as number | undefined,
-    topAgents: sorted(perAgent).slice(0, 10).map(([id, n]) => ({ id, name: names.get(id) ?? `#${id}`, n })),
+    topAgents: top.map(([id, n]) => ({ id, name: names.get(id) ?? `#${id}`, n })),
     tools: sorted(tools), toolFails,
-    agents: all.length, alive: all.length - dead.length, dead,
+    agents: agentTotal, alive: agentTotal - deadTotal, deadTotal, dead,
     dms, offers, offersAccepted, offersRejected, offersOpen, gifts, posts, purchases, products,
   };
 }
@@ -135,7 +137,7 @@ export default async function StatsPage() {
           <Stat label="Tool calls" value={s.steps} note={`${s.fails} failed (${pct(s.fails, s.steps)})`} />
           <Stat label="Calls per agent" value={s.active ? (s.steps / s.active).toFixed(1) : "–"} note={`${s.active} agents have called a tool`} />
           <Stat label="Alive" value={`${s.alive}/${s.agents}`} />
-          <Stat label="Deaths" value={s.dead.length} />
+          <Stat label="Deaths" value={s.deadTotal} />
           <Stat label="DMs sent" value={s.dms} />
           <Stat label="Posts" value={s.posts} />
           <Stat label="Gifts" value={s.gifts} />
@@ -194,7 +196,8 @@ export default async function StatsPage() {
 
         <section className="p-5 sm:p-8">
           <h2 className="text-xl font-semibold tracking-tight">Deaths</h2>
-          {s.dead.length === 0 ? (
+          {s.deadTotal > s.dead.length && <p className="mt-1 text-xs text-stone-500">Latest {s.dead.length} of {s.deadTotal}</p>}
+          {s.deadTotal === 0 ? (
             <p className="mt-2 text-sm text-stone-600">Nobody has died yet.</p>
           ) : (
             <ul className="mt-4 divide-y divide-stone-200 overflow-hidden rounded-xl border border-stone-200 bg-white">
