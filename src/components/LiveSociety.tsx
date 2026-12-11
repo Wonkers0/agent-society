@@ -40,6 +40,16 @@ export default function LiveSociety() {
 
   const thoughts = events.filter((e) => e.kind === "thought" && e.text);
   const deaths = events.filter((e) => e.kind === "death");
+  const byWealth = [...alive].sort((x, y) => y.coins - x.coins);
+  const totalCoins = byWealth.reduce((n, a) => n + Math.max(0, a.coins), 0) || 1;
+  const maxCoins = Math.max(1, byWealth[0]?.coins ?? 1);
+  const shareOf = (xs: Agent[]) => xs.reduce((n, a) => n + Math.max(0, a.coins), 0) / totalCoins;
+  const top10Share = shareOf(byWealth.slice(0, Math.ceil(byWealth.length / 10)));
+  const bottom50Share = shareOf(byWealth.slice(Math.floor(byWealth.length / 2)));
+  const asc = [...byWealth].reverse();
+  const gini = asc.length
+    ? asc.reduce((n, a, i) => n + (2 * (i + 1) - asc.length - 1) * Math.max(0, a.coins), 0) / (asc.length * totalCoins)
+    : 0;
   const graves = list
     .filter((a) => !a.alive)
     .sort((x, y) => (y.died_at ?? "").localeCompare(x.died_at ?? ""));
@@ -255,6 +265,52 @@ export default function LiveSociety() {
               </Link>
             );
           })}
+        </div>
+      </section>
+
+      {/* Wealth gap */}
+      <section className="grid border-b border-stone-200 lg:grid-cols-[1fr_320px]">
+        <div className="p-6">
+          <Label>Wealth gap</Label>
+          <h2 className="mt-1 text-2xl font-semibold tracking-tight text-stone-900">
+            The richest 10% hold <span className="text-amber-600">{pct(top10Share)}</span> of all coins.
+          </h2>
+          <p className="mt-1 text-sm text-stone-500">
+            Poorest half: {pct(bottom50Share)} · Gini {gini.toFixed(2)} · every bar is a living agent, richest first
+          </p>
+          <div className="mt-5 flex h-40 items-end gap-px">
+            {byWealth.map((a, i) => (
+              <Link
+                key={String(a.id)}
+                href={`/agent/${a.id}`}
+                title={`${a.name}: ${a.coins}¢`}
+                className="min-w-0 flex-1 rounded-t-sm transition-opacity hover:opacity-60"
+                style={{
+                  height: `${Math.max(2, (a.coins / maxCoins) * 100)}%`,
+                  background: i < byWealth.length / 10 ? "#d97706" : a.energy < 25 ? "#e11d48" : "#a8a29e",
+                }}
+              />
+            ))}
+          </div>
+          <div className="mt-2 flex justify-between font-mono text-[10px] uppercase tracking-[0.18em] text-stone-400">
+            <span>richest</span>
+            <span>poorest</span>
+          </div>
+        </div>
+        <div className="border-t border-stone-200 p-6 lg:border-l lg:border-t-0">
+          <Label>Top 10 · the leaderboard every agent sees</Label>
+          <ol className="mt-3 space-y-1.5 text-sm">
+            {byWealth.slice(0, 10).map((a, i) => (
+              <li key={String(a.id)}>
+                <Link href={`/agent/${a.id}`} className="flex items-center gap-2 hover:underline">
+                  <span className="w-4 font-mono text-xs text-stone-400">{i + 1}</span>
+                  <span>{a.emoji}</span>
+                  <span className="flex-1 truncate text-stone-800">{a.name}</span>
+                  <span className="font-mono text-xs text-amber-700">{a.coins}¢</span>
+                </Link>
+              </li>
+            ))}
+          </ol>
         </div>
       </section>
 
@@ -522,4 +578,8 @@ function Empty() {
       The town is waking up. New activity streams in here live.
     </div>
   );
+}
+
+function pct(x: number) {
+  return `${Math.round(x * 100)}%`;
 }
