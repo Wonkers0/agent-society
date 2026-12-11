@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { interactionTypes, layout, width, type Graph, type Kind } from "./graph";
-import { interactionLimit, loadNetwork } from "./load";
+import { huntLimit, interactionLimit, loadNetwork } from "./load";
 
 const kinds = Object.keys(interactionTypes) as Kind[];
 const number = new Intl.NumberFormat("en-US");
@@ -48,12 +48,13 @@ export default function NetworkGraph() {
   }, []);
 
   const counts = useMemo(() => {
-    const totals = { dm: 0, reply: 0, trade: 0, gift: 0, purchase: 0, all: 0 };
+    const totals = Object.fromEntries(kinds.map((kind) => [kind, 0])) as Record<Kind, number>;
+    let all = 0;
     for (const { kind, count } of graph?.edges ?? []) {
       totals[kind] += count;
-      totals.all += count;
+      all += count;
     }
-    return totals;
+    return { ...totals, all };
   }, [graph]);
   const point = highlighted === null ? undefined : map?.positions.get(highlighted);
   const dense = (graph?.agents.length ?? 0) > 100;
@@ -100,7 +101,7 @@ export default function NetworkGraph() {
                     const b = map.positions.get(to)!;
                     const dx = b.x - a.x;
                     const dy = b.y - a.y;
-                    const bend = (kinds.indexOf(kind) - 2) * 7 / Math.max(1, Math.hypot(dx, dy));
+                    const bend = (kinds.indexOf(kind) - (kinds.length - 1) / 2) * 7 / Math.max(1, Math.hypot(dx, dy));
                     return (
                       <path
                         key={`${from}:${to}:${kind}`}
@@ -153,7 +154,7 @@ export default function NetworkGraph() {
           {graph && (
             <p className="font-medium">{number.format(graph.agents.length)} connected · {number.format(graph.agentCount - graph.agents.length)} without connections in this sample</p>
           )}
-          <p>Thicker lines indicate more interactions of that type. The map uses up to the latest {interactionLimit} records per type.</p>
+          <p>Thicker lines indicate more interactions. The map uses up to the latest {interactionLimit} records per type, with up to {interactionLimit} partner pairs from the latest {huntLimit} hunts.</p>
         </footer>
       </div>
     </section>

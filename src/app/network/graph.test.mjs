@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { aggregate, layout } from "./graph.ts";
+import { aggregate, huntInteractions, layout } from "./graph.ts";
 
 test("counts connections in both directions separately by type, without self or missing-agent links", () => {
   const graph = aggregate(
@@ -25,6 +25,27 @@ test("counts connections in both directions separately by type, without self or 
   assert.equal(graph.agentCount - graph.agents.length, 1);
   assert.ok(!map.positions.has(3));
   assert.equal(map.positions.size, 2);
+});
+
+test("connects every pair of members within each sampled hunt, not just the opener", () => {
+  const hunts = [[3, 1, 2, 2], [7], [2, 1]].map((ids) => ({
+    members: ids.map((agent_id) => ({ agent_id })),
+  }));
+  const agents = [1, 2, 3, 7].map((id) => ({ id, name: "Ada" }));
+  const interactions = huntInteractions(hunts, 500);
+  const graph = aggregate(agents, [
+    ...interactions,
+    { from: 3, to: 2, kind: "ingredientGift" },
+    { from: 2, to: 3, kind: "offer" },
+  ]);
+  assert.deepEqual(graph.edges, [
+    { from: 1, to: 2, kind: "hunt", count: 2 },
+    { from: 1, to: 3, kind: "hunt", count: 1 },
+    { from: 2, to: 3, kind: "hunt", count: 1 },
+    { from: 2, to: 3, kind: "ingredientGift", count: 1 },
+    { from: 2, to: 3, kind: "offer", count: 1 },
+  ]);
+  assert.deepEqual(huntInteractions(hunts, 3), interactions.slice(0, 3));
 });
 
 test("uses the full agent count without plotting agents absent from the interaction sample", () => {

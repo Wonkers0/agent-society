@@ -1,8 +1,11 @@
 export const interactionTypes = {
   dm: { label: "DMs", color: "#2563eb" },
   reply: { label: "Replies", color: "#7c3aed" },
-  trade: { label: "Trades", color: "#047857" },
-  gift: { label: "Gifts", color: "#be185d" },
+  hunt: { label: "Hunt partners", color: "#0e7490" },
+  ingredientGift: { label: "Ingredient gifts", color: "#4d7c0f" },
+  offer: { label: "Named offers", color: "#475569" },
+  trade: { label: "Settled named trades", color: "#047857" },
+  gift: { label: "Food & coin gifts", color: "#be185d" },
   purchase: { label: "Product purchases", color: "#b45309" },
 } as const;
 
@@ -11,6 +14,21 @@ export type Agent = { id: number; name: string };
 export type Interaction = { from: number; to: number; kind: Kind };
 export type Edge = Interaction & { count: number };
 export type Graph = { agentCount: number; agents: Agent[]; edges: Edge[] };
+export type Hunt = { members: { agent_id: number }[] };
+
+export function huntInteractions(hunts: Hunt[], limit: number): Interaction[] {
+  const interactions: Interaction[] = [];
+  for (const { members } of hunts) {
+    const ids = [...new Set(members.map(({ agent_id }) => agent_id))].sort((a, b) => a - b);
+    for (let i = 0; i < ids.length; i++) {
+      for (let j = i + 1; j < ids.length; j++) {
+        if (interactions.length >= limit) return interactions;
+        interactions.push({ from: ids[i], to: ids[j], kind: "hunt" });
+      }
+    }
+  }
+  return interactions;
+}
 
 export function aggregate(agents: Agent[], interactions: Interaction[], agentCount = agents.length): Graph {
   const ids = new Set(agents.map(({ id }) => id));
