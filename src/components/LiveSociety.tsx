@@ -317,7 +317,12 @@ export default function LiveSociety() {
                 <span className="mr-1">{EVENT_ICON[e.kind] ?? "•"}</span>
                 {name(e.agent_id)}
                 {e.target_id != null && <> → {name(e.target_id)}</>}{" "}
-                <span className="text-zinc-400">{e.text}</span>
+                <span className="text-zinc-400">
+                  {(() => {
+                    const n = e.agent_id != null ? agents.get(e.agent_id)?.name : undefined;
+                    return n && e.text?.startsWith(n) ? e.text.slice(n.length).trim() : e.text;
+                  })()}
+                </span>
                 <span className="ml-1 text-xs text-zinc-600">{timeAgo(e.created_at)}</span>
               </div>
             ))}
