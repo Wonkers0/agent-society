@@ -95,7 +95,7 @@ export default function EconomyPanel({ agents }: { agents: Map<Agent["id"], Agen
         <div className="flex flex-wrap justify-between gap-x-2">
           <strong className="font-semibold text-stone-900">Hunt #{hunt.id}</strong>
           <span className={hunt.status === "succeeded" ? "text-emerald-700" : hunt.status === "failed" ? "text-rose-700" : "text-stone-500"}>
-            {hunt.status === "open" ? `${members} joined · 3 needed` : `${hunt.status === "succeeded" ? "Succeeded" : "Failed"} · ${members} joined`}
+            {hunt.status === "open" ? `${members} joined` : `${hunt.status === "succeeded" ? "Succeeded" : "Failed"} · ${members} joined`}
           </span>
         </div>
         <p className="mt-0.5">Opened by {person(hunt.opener)}{hunt.status === "open" && ` · closes at tick ${hunt.closes_tick}`}</p>
@@ -106,7 +106,7 @@ export default function EconomyPanel({ agents }: { agents: Map<Agent["id"], Agen
             ))}{more > 0 && ` + ${more} more`}
           </p>
         )}
-        {hunt.status === "failed" && <p className="mt-0.5 text-stone-500">Fewer than 3 members; no ingredients gathered.</p>}
+        {hunt.status === "failed" && <p className="mt-0.5 text-stone-500">Not enough members; no ingredients gathered.</p>}
         {hunt.status === "succeeded" && <p className="mt-0.5 text-stone-500">All spoils go to the opener. Individual contributions aren’t recorded.</p>}
       </li>
     );

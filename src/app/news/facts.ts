@@ -89,7 +89,7 @@ export async function loadFacts(windowMin = 90) {
     const all = [...hunts.entries()];
     facts.push({
       id: "hunts-summary", section: "Hunts", at: new Date().toISOString(), score: 90,
-      text: `${pl(nOk + nFail, "hunt")} closed in the last ${windowMin} minutes: ${nOk} succeeded, ${nFail} failed for lack of 3 joiners.`,
+      text: `${pl(nOk + nFail, "hunt")} closed in the last ${windowMin} minutes: ${nOk} succeeded, ${nFail} failed.`,
       refs: [],
     });
     const shown = all.slice(0, 12).sort((x, y) => y[1].n - x[1].n).slice(0, 4);

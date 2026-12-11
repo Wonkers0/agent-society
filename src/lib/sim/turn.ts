@@ -150,11 +150,20 @@ const readProducts = async (db: SupabaseClient, n: number) =>
 const fmtKind = ({ kind, quality }: { kind: string; quality: number }) =>
   kind === "tool" ? `tool, quality ${quality}/3` : kind;
 const fmtProducts = (products: Product[], names: Map<number, string>) =>
-  products.map((p) => `[product ${p.id}] "${p.name}" (${fmtKind(p)}) by ${names.get(p.maker_id)} (#${p.maker_id}), ${p.price} coins, ${p.stock} in stock. ${p.description ?? ""}`).join("\n") || "(nothing for sale)";
+  products.map((p) => `[product ${p.id}] "${p.name}" (${fmtKind(p)}) by ${names.get(p.maker_id)} (#${p.maker_id}), base price ${p.price} coins, ${p.stock} in stock. ${p.description ?? ""}`).join("\n") || "(nothing for sale)";
 
 type Shared = {
   deaths: string;
-  world: { tick: number; food_price: number; food_stock: number; wild_food: number };
+  world: {
+    tick: number;
+    food_price: number;
+    food_stock: number;
+    wild_food: number;
+    active_event?: string | null;
+    active_event_title?: string | null;
+    active_event_summary?: string | null;
+    active_event_ends_tick?: number | null;
+  };
   alive: number;
   names: Map<number, string>;
   richest: string;
@@ -164,7 +173,7 @@ type Shared = {
 export async function loadShared(db: SupabaseClient): Promise<Shared> {
   const [deaths, world, agents, boosted] = await Promise.all([
     db.from("agents").select("id,name,died_tick").eq("alive", false).order("died_at", { ascending: false }).limit(5),
-    db.from("world").select("tick,food_price,food_stock,wild_food").eq("id", 1).single(),
+    db.from("world").select("*").eq("id", 1).single(),
     db.from("agents").select("id,name,alive,coins"),
     readBoosted(db),
   ]);
@@ -202,10 +211,13 @@ async function buildUpdate(db: SupabaseClient, me: Agent, s: Shared, secret: str
       ? `[offer ${o.id}] from ${nm(o.from_id)}: they give ${o.give_food} food + ${o.give_coins} coins, they want ${o.want_food} food + ${o.want_coins} coins. "${o.note ?? ""}"`
       : `to ${nm(o.to_id)}: you give ${o.give_food} food + ${o.give_coins} coins for ${o.want_food} food + ${o.want_coins} coins -> ${o.status}`;
 
-  const user = `UPDATE. Tick: ${s.world.tick}. Your id: #${me.id}. Beings alive: ${s.alive} of ${s.names.size}.
+  const worldEvent = s.world.active_event
+    ? `\nWORLD EVENT (until tick ${s.world.active_event_ends_tick}): ${s.world.active_event_title} — ${s.world.active_event_summary}`
+    : "";
+  const user = `UPDATE. Tick: ${s.world.tick}. Your id: #${me.id}. Beings alive: ${s.alive} of ${s.names.size}.${worldEvent}
 YOU: energy ${me.energy}/100, ${me.food} food, ${me.coins} coins, ${me.followers} followers, ${me.likes_received} likes received.
 YOU OWN: ${(owned.data ?? []).map((h) => `${h.qty} × "${h.name}" (${fmtKind(h)})`).join(", ") || "nothing"}
-PRODUCTS YOU MAKE: ${(made.data ?? []).map((p) => `[product ${p.id}] "${p.name}" (${fmtKind(p)}) ${p.price} coins, ${p.stock} in stock`).join("; ") || "none"}
+PRODUCTS YOU MAKE: ${(made.data ?? []).map((p) => `[product ${p.id}] "${p.name}" (${fmtKind(p)}) base price ${p.price} coins, ${p.stock} in stock`).join("; ") || "none"}
 YOUR SKILL: ${me.skill}. INGREDIENTS: ${me.grain} grain, ${me.fish} fish, ${me.fruit} fruit.
 YOUR OPEN HUNT: ${hunt ? `hunt ${hunt.id}, ${hunt.members} member(s), closes at tick ${hunt.closes_tick}` : "none"}
 

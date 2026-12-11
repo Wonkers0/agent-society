@@ -46,11 +46,11 @@ function lookup(id: number): Hunt | null {
 }
 
 export function huntLabel(h: Hunt) {
-  const tail = h.status === "open" ? `${h.members} of 3 joined` : `${h.status === "succeeded" ? "succeeded" : "failed"} with ${h.members}`;
+  const tail = h.status === "open" ? `${h.members} joined` : `${h.status === "succeeded" ? "succeeded" : "failed"} with ${h.members}`;
   return `${h.who}'s hunt (${tail})`;
 }
 
-// Rewrites "hunt 1865" in agent-written text as "Ronja's hunt (2 of 3 joined)".
+// Rewrites "hunt 1865" in agent-written text as "Ronja's hunt (2 joined)".
 export function useHuntText() {
   const [mounted, setMounted] = useState(false);
   const [, bump] = useReducer((x: number) => x + 1, 0);

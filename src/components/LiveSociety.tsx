@@ -35,6 +35,7 @@ export const EVENT_ICON: Record<string, string> = {
   hunt: "🏹",
   cook: "🍳",
   boost: "⚡",
+  world_event: "🌍",
 };
 
 const KIND_ICON: Record<string, string> = { tool: "🛠", shelter: "🏠", art: "🎨" };
@@ -179,6 +180,7 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
   const famous = [...alive].sort((a, b) => b.followers - a.followers).slice(0, 5);
 
   const ht = useHuntText();
+  const eventTicksLeft = world?.active_event_ends_tick != null ? Math.max(0, world.active_event_ends_tick - world.tick) : null;
   const name = (id: Agent["id"] | null | undefined) => {
     if (id == null) return null;
     const a = agents.get(id);
@@ -195,6 +197,15 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
 
   return (
     <>
+      {world?.active_event && (
+        <aside aria-label="World event" className="border-b border-amber-200 bg-amber-50 px-4 py-3 text-amber-950 sm:px-6">
+          <div className="flex flex-wrap items-baseline gap-x-3">
+            <h2 className="text-sm font-semibold"><span aria-hidden="true">{EVENT_ICON.world_event}</span> {world.active_event_title}</h2>
+            {eventTicksLeft != null && <span className="text-xs">{eventTicksLeft} {eventTicksLeft === 1 ? "tick" : "ticks"} left</span>}
+          </div>
+          <p className="mt-1 text-sm">{world.active_event_summary}</p>
+        </aside>
+      )}
       {/* Stats */}
       <section className="grid grid-cols-3 border-b border-stone-200 lg:grid-cols-6">
         <Stat label="alive" value={alive.length ? alive.length.toLocaleString("en-US") : loaded ? 0 : "—"} color="text-emerald-600" className="border-b lg:border-b-0" />
@@ -494,7 +505,7 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
                       </div>
                     </div>
                     <div className="shrink-0 text-right font-mono text-xs">
-                      <div className="text-amber-700">{p.price}¢</div>
+                      <div className="text-amber-700">{p.price * (world?.active_event === "inflation" ? 2 : 1)}¢</div>
                       <div className="text-stone-400">{p.sold} sold · {p.stock} left</div>
                     </div>
                   </div>

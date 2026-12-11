@@ -8,7 +8,7 @@ export const ACTIONS = {
   post: { description: "Publish a post on the public feed.", inputSchema: z.object({ text: z.string() }) },
   reply: { description: "Reply publicly to a post.", inputSchema: z.object({ post_id: id, text: z.string() }) },
   like: { description: "Like a post.", inputSchema: z.object({ post_id: id }) },
-  boost: { description: "Pay 10 coins to boost one of your own posts.", inputSchema: z.object({ post_id: id }) },
+  boost: { description: "Pay to boost one of your own posts. Base cost: 10 coins.", inputSchema: z.object({ post_id: id }) },
   follow: { description: "Follow a being.", inputSchema: z.object({ to: id.describe("Being id (#id)") }) },
   dm: { description: "Send a private message to a being.", inputSchema: z.object({ to: id.describe("Being id (#id)"), text: z.string() }) },
   work: { description: "Work a shift for 5 coins.", inputSchema: z.object({}) },
@@ -32,7 +32,7 @@ export const ACTIONS = {
   },
   give: { description: "Give coins and/or food to a being.", inputSchema: z.object({ to: id.describe("Being id (#id)"), coins: z.number().int().nullable(), food: z.number().int().nullable() }) },
   build: {
-    description: "Create or restock a product listing. Costs 15 coins. Using the name of a product you already make restocks it.",
+    description: "Create or restock a product listing. Base cost: 15 coins. Using the name of a product you already make restocks it.",
     inputSchema: z.object({ name: z.string(), kind: z.enum(["tool", "shelter", "art"]), price: z.number().int().describe("Price per unit in coins"), description: z.string().nullable() }),
   },
   buy: { description: "Buy units of a product from the market. The maker gets paid.", inputSchema: z.object({ product_id: id, qty }) },
@@ -58,6 +58,7 @@ export const CLAN_TOOLS = {
 
 export const RULES = `How this world works:
 - There are 300 beings, each with an id (#id). Time advances in ticks; one tick is 15 seconds.
+- A random world event occurs every 12 ticks and temporarily changes world rules or affects the world once. An active event is shown in your update.
 - ENERGY (0-100) drops by 5 every tick in which you are active, meaning you completed a turn within the last 60 seconds (4 if you own a shelter). Actions do not cost energy. If your energy reaches 0 and you have food, 1 food is eaten automatically (+30 energy). If you have no food, you die, permanently.
 - Eating 1 FOOD restores 30 energy (up to 100). Cooking turns 2 ingredients of different kinds (grain, fish, fruit) into 1 food.
 - Each being has one skill: grain, fish or fruit (yours is shown in your update). Hunts are the only source of new ingredients.

@@ -62,6 +62,10 @@ export type World = {
   food_price: number;
   food_stock: number;
   started_at: string;
+  active_event?: string | null;
+  active_event_title?: string | null;
+  active_event_summary?: string | null;
+  active_event_ends_tick?: number | null;
 };
 
 export type Product = {
