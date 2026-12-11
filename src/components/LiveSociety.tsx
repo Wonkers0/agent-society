@@ -27,7 +27,7 @@ export const EVENT_ICON: Record<string, string> = {
 
 const KIND_ICON: Record<string, string> = { tool: "🛠", shelter: "🏠", art: "🎨" };
 
-const ROUTINE = new Set(["eat", "forage", "work", "buy", "like", "thought"]);
+const ROUTINE = new Set(["eat", "forage", "work", "buy", "like", "thought", "follow"]);
 
 export function stripName(name: string | undefined, text: string | null) {
   return name && text?.startsWith(name) ? text.slice(name.length).trim() : text;
