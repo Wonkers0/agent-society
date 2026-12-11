@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
+import { pollVisible } from "./poll-visible";
 import { timeAgo } from "./mood";
 import { readableTrade } from "./types";
 
@@ -37,31 +38,26 @@ export default function TraceTab({ agentId }: { agentId: string }) {
 
   useEffect(() => {
     const sb = supabaseBrowser();
+    let top: Trace["id"] | null = null;
     sb.from("traces")
       .select("*")
       .eq("agent_id", agentId)
-      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
       .limit(30)
       .then(({ data, error }) => {
         if (error) setMissing(true);
-        setTraces((data as Trace[]) ?? []);
+        const rows = (data as Trace[]) ?? [];
+        top = rows[0]?.id ?? 0;
+        setTraces(rows);
       });
-    const ch = sb
-      .channel(`traces-${agentId}-${Math.random()}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "traces",
-          filter: `agent_id=eq.${agentId}`,
-        },
-        (m) => setTraces((l) => [m.new as Trace, ...(l ?? [])].slice(0, 30)),
-      )
-      .subscribe();
-    return () => {
-      sb.removeChannel(ch);
-    };
+    return pollVisible(async (signal) => {
+      if (top == null) return;
+      const { data } = await sb.from("traces").select("*").eq("agent_id", agentId).gt("id", top).order("id", { ascending: false }).limit(30).abortSignal(signal);
+      if (!data?.length || signal.aborted) return;
+      const rows = data as Trace[];
+      top = rows[0].id;
+      setTraces((l) => [...rows, ...(l ?? [])].slice(0, 30));
+    }, 8000);
   }, [agentId]);
 
   if (!traces)

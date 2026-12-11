@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
+import { pollVisible } from "./poll-visible";
 import { readableTrade, type Agent } from "./types";
 import { Avatar } from "./Chirp";
 import { Label } from "./Shell";
@@ -63,28 +64,34 @@ export default function LatestWake({
       const best = [...l.slice(0, 15)].sort((a, b) => score(b) - score(a))[0];
       setShown(best);
     };
+    const cols = "id,agent_id,tick,steps,created_at";
+    const merge = (rows: Trace[]) => {
+      const seen = new Set(latest.current.map((t) => t.id));
+      const added = rows.filter((t) => !seen.has(t.id));
+      if (!added.length) return;
+      latest.current = [...added, ...latest.current].slice(0, 40);
+      setTraces(latest.current);
+    };
     sb.from("traces")
-      .select("id,agent_id,tick,steps,created_at")
-      .order("created_at", { ascending: false })
+      .select(cols)
+      .order("id", { ascending: false })
       .limit(40)
       .then(({ data }) => {
         if (data) {
-          latest.current = data as Trace[];
-          setTraces(latest.current);
+          merge(data as Trace[]);
           pickBest();
         }
       });
-    const ch = sb
-      .channel("latest-wake")
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "traces" }, (m) => {
-        latest.current = [m.new as Trace, ...latest.current].slice(0, 40);
-        setTraces(latest.current);
-      })
-      .subscribe();
+    const stop = pollVisible(async (signal) => {
+      const top = latest.current[0]?.id;
+      if (top == null) return;
+      const { data } = await sb.from("traces").select(cols).gt("id", top).order("id", { ascending: false }).limit(40).abortSignal(signal);
+      if (data && !signal.aborted) merge(data as Trace[]);
+    }, 6000);
     const iv = setInterval(pickBest, 12000);
     return () => {
       clearInterval(iv);
-      sb.removeChannel(ch);
+      stop();
     };
   }, []);
 
