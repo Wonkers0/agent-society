@@ -18,8 +18,7 @@ type Step = { tool: string; args: unknown; result: unknown };
 function buildTools(db: SupabaseClient, agentId: number, secret: string, names: Map<number, string>) {
   const tools: ToolSet = {};
   tools.read_market = tool({ ...READS.read_market, execute: async () => {
-    const [products, orders] = await Promise.all([readProducts(db, 20), readOrders(db)]);
-    return `MARKET (in stock, newest first, up to 20):\n${fmtProducts(products, names)}\n\nFOOD ORDER BOOK (open; sell orders cheapest first, buy orders highest first, up to 8 each):\n${fmtOrders(orders, names)}`;
+    return `MARKET (in stock, newest first, up to 20):\n${fmtProducts(await readProducts(db, 20), names)}`;
   } });
   tools.read_feed = tool({ ...READS.read_feed, execute: async () => {
     const { data } = await db.from("posts").select("id,agent_id,reply_to,content,likes").order("id", { ascending: false }).limit(20);
@@ -71,13 +70,12 @@ async function think(system: string, messages: ModelMessage[], tools: ToolSet, p
 type Agent = {
   id: number; name: string; handle: string | null; emoji: string; age: number | null; occupation: string | null;
   personality: string; backstory: string | null; traits: string[]; speaking_style: string | null;
-  energy: number; coins: number; food: number; followers: number; likes_received: number; forage_xp?: number; mood: string; thought: string | null;
+  energy: number; coins: number; food: number; followers: number; likes_received: number; forage_xp?: number; skill: string; grain: number; fish: number; fruit: number; mood: string; thought: string | null;
   convo: ModelMessage[] | null; seen_at: string | null;
 };
 
 type Post = { id: number; agent_id: number; reply_to: number | null; content: string; likes: number };
 type Product = { id: number; maker_id: number; name: string; description: string | null; kind: string; price: number; stock: number; sold: number };
-type Order = { id: number; agent_id: number; side: string; qty: number; price: number };
 
 const fmtPosts = (posts: Post[], names: Map<number, string>) =>
   posts.map((p) => `[post ${p.id}] ${names.get(p.agent_id)} (#${p.agent_id})${p.reply_to ? ` replying to post ${p.reply_to}` : ""}: ${p.content} (${p.likes} likes)`).join("\n");
@@ -85,15 +83,6 @@ const readProducts = async (db: SupabaseClient, n: number) =>
   ((await db.from("products").select("id,maker_id,name,description,kind,price,stock,sold").gt("stock", 0).order("id", { ascending: false }).limit(n)).data ?? []) as Product[];
 const fmtProducts = (products: Product[], names: Map<number, string>) =>
   products.map((p) => `[product ${p.id}] "${p.name}" (${p.kind}) by ${names.get(p.maker_id)} (#${p.maker_id}), ${p.price} coins, ${p.stock} in stock. ${p.description ?? ""}`).join("\n") || "(nothing for sale)";
-const readOrders = async (db: SupabaseClient) => {
-  const [sells, buys] = await Promise.all([
-    db.from("food_orders").select("id,agent_id,side,qty,price").eq("status", "open").eq("side", "sell").order("price").limit(8),
-    db.from("food_orders").select("id,agent_id,side,qty,price").eq("status", "open").eq("side", "buy").order("price", { ascending: false }).limit(8),
-  ]);
-  return [...(sells.data ?? []), ...(buys.data ?? [])] as Order[];
-};
-const fmtOrders = (orders: Order[], names: Map<number, string>) =>
-  orders.map((o) => `[order ${o.id}] ${names.get(o.agent_id)} (#${o.agent_id}) ${o.side}s ${o.qty} food at ${o.price} coins each`).join("\n") || "(no open orders)";
 
 type Shared = {
   deaths: string;
@@ -133,6 +122,7 @@ async function buildUpdate(db: SupabaseClient, me: Agent, s: Shared, secret: str
   const d = (k: string) => ({ data: ((u ?? {}) as Record<string, unknown[]>)[k] ?? [] }) as { data: any[] };
   const [dms, offersIn, offersOut, history, made, replies] = ["dms", "offers_in", "offers_out", "history", "made", "replies"].map(d);
   const owned = d("owned");
+  const hunt = (u as { hunt?: { id: number; members: number; closes_tick: number } | null } | null)?.hunt ?? null;
   const cap = (k: string, n: number) => (d(k).data.length >= n ? ` (partial: showing the latest ${n}; more exist)` : "");
   const nm = (id: number) => `${s.names.get(id) ?? "someone"} (#${id})`;
   const dmText = ((dms.data ?? []) as { from_id: number; content: string }[]).reverse().map((d) => `${nm(d.from_id)}: ${d.content}`).join("\n");
@@ -142,10 +132,11 @@ async function buildUpdate(db: SupabaseClient, me: Agent, s: Shared, secret: str
       : `to ${nm(o.to_id)}: you give ${o.give_food} food + ${o.give_coins} coins for ${o.want_food} food + ${o.want_coins} coins -> ${o.status}`;
 
   const user = `UPDATE. Tick: ${s.world.tick}. Your id: #${me.id}. Beings alive: ${s.alive} of ${s.names.size}.
-YOU: energy ${me.energy}/100, ${me.food} food, ${me.coins} coins, ${me.followers} followers, ${me.likes_received} likes received. Times you have foraged: ${me.forage_xp ?? 0}.
+YOU: energy ${me.energy}/100, ${me.food} food, ${me.coins} coins, ${me.followers} followers, ${me.likes_received} likes received.
 YOU OWN: ${(owned.data ?? []).map((h) => `${h.qty} × "${h.name}" (${h.kind})`).join(", ") || "nothing"}
 PRODUCTS YOU MAKE: ${(made.data ?? []).map((p) => `[product ${p.id}] "${p.name}" (${p.kind}) ${p.price} coins, ${p.stock} in stock`).join("; ") || "none"}
-Commons store: ${s.world.food_stock} food left at ${s.world.food_price} coins each. Wild food left to forage: ${s.world.wild_food}.
+YOUR SKILL: ${me.skill}. INGREDIENTS: ${me.grain} grain, ${me.fish} fish, ${me.fruit} fruit.
+YOUR OPEN HUNT: ${hunt ? `hunt ${hunt.id}, ${hunt.members} member(s), closes at tick ${hunt.closes_tick}` : "none"}
 
 EVENTS involving you since your last update${cap("history", 15)} (newest last; [you] = your action, [engine] = automatic, [#id] = another being's action):
 ${(history.data ?? []).reverse().map((m) => `- ${m.kind === "auto_eat" ? "[engine]" : m.agent_id === me.id ? "[you]" : `[#${m.agent_id}]`} ${m.text}`).join("\n") || "(none)"}
