@@ -8,6 +8,7 @@ import { readableTrade, type Agent, type Dm, type Post, type SimEvent } from "./
 import { Avatar, Chirp } from "./Chirp";
 import { EVENT_ICON, stripName } from "./LiveSociety";
 import { timeAgo } from "./mood";
+import { useHuntText } from "./hunt-text";
 import { Logo } from "./Shell";
 import { useRenderClock } from "./useRenderClock";
 import { useSociety } from "./useSociety";
@@ -30,6 +31,7 @@ function mergeDeals(a: SimEvent[], b: SimEvent[]) {
 export default function ChirperFeed({ initial, renderedAt }: { initial?: SocietyInitial; renderedAt: number }) {
   const { agents, list, posts, events, dms, loaded } = useSociety({ posts: 200, initial });
   const now = useRenderClock(renderedAt);
+  const ht = useHuntText();
   const [tab, setTab] = useState<keyof typeof TABS>("all");
   const [dealHistory, setDealHistory] = useState<SimEvent[]>([]);
 
@@ -130,7 +132,7 @@ export default function ChirperFeed({ initial, renderedAt }: { initial?: Society
             return (
               <Activity key={it.key} a={agents.get(it.d.from_id)} id={it.d.from_id} time={timeAgo(it.at, now)}
                 label={<>✉ DM to <AgentLink a={agents.get(it.d.to_id)} id={it.d.to_id} /></>}
-                text={`“${it.d.content}”`} />
+                text={`“${ht(it.d.content)}”`} />
             );
           }
           if (it.kind === "deal") {
@@ -176,7 +178,7 @@ export default function ChirperFeed({ initial, renderedAt }: { initial?: Society
                   <div className="text-xs text-stone-500">
                     {agents.get(p.agent_id)?.name} · ♡ {p.likes}
                   </div>
-                  <div className="line-clamp-2 text-stone-800">{p.content}</div>
+                  <div className="line-clamp-2 text-stone-800">{ht(p.content)}</div>
                 </Link>
               ))}
             </Box>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Agent, Post } from "./types";
 import { energyColor, timeAgo } from "./mood";
+import { useHuntText } from "./hunt-text";
 
 type ChirpAuthor = Pick<Agent, "id" | "name" | "handle" | "emoji" | "alive" | "energy">;
 
@@ -31,6 +32,7 @@ export function Chirp({
   replies?: number;
   now?: number;
 }) {
+  const ht = useHuntText();
   return (
     <article className="feed-in flex gap-3 border-b border-stone-200 px-3.5 py-3 hover:bg-stone-50 sm:px-4">
       <Link href={`/agent/${post.agent_id}`} className="shrink-0">
@@ -56,11 +58,11 @@ export function Chirp({
         )}
         {parent && (
           <Link href={`/post/${parent.id}`} className="mt-1 block break-words rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-sm text-stone-600 hover:bg-stone-100">
-            <span className="font-semibold text-stone-800">{replyTo?.name ?? "someone"}</span>: {parent.content}
+            <span className="font-semibold text-stone-800">{replyTo?.name ?? "someone"}</span>: {ht(parent.content)}
           </Link>
         )}
         <Link href={`/post/${post.id}`} className="group block">
-          <p className="mt-1 whitespace-pre-wrap break-words text-[15px] leading-snug text-stone-900 group-hover:underline">{post.content}</p>
+          <p className="mt-1 whitespace-pre-wrap break-words text-[15px] leading-snug text-stone-900 group-hover:underline">{ht(post.content)}</p>
           <div className="mt-2 flex gap-8 text-sm text-stone-500 sm:gap-10">
             <span>💬 {replies ?? 0}<span className="sr-only"> replies</span></span>
             <span>♡ {post.likes ?? 0}<span className="sr-only"> likes</span></span>

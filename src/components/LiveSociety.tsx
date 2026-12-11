@@ -10,6 +10,7 @@ import { useSociety } from "./useSociety";
 import { Avatar } from "./Chirp";
 import { Label } from "./Shell";
 import LatestWake from "./LatestWake";
+import { useHuntText } from "./hunt-text";
 import type { SocietyInitial } from "@/lib/society-server";
 import EconomyPanel from "./EconomyPanel";
 
@@ -176,6 +177,7 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
   const dying = [...alive].sort((a, b) => a.energy - b.energy).slice(0, 5);
   const famous = [...alive].sort((a, b) => b.followers - a.followers).slice(0, 5);
 
+  const ht = useHuntText();
   const name = (id: Agent["id"] | null | undefined) => {
     if (id == null) return null;
     const a = agents.get(id);
@@ -241,8 +243,8 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
                   <span className="shrink-0 text-xs text-stone-400">{ago(it.at)}</span>
                 </div>
                 <p className="mt-1 text-stone-800">
-                  {it.kind === "reply" && <Link href={`/post/${it.p.id}`} className="hover:underline">{it.p.content}</Link>}
-                  {it.kind === "dm" && `“${it.d.content}”`}
+                  {it.kind === "reply" && <Link href={`/post/${it.p.id}`} className="hover:underline">{ht(it.p.content)}</Link>}
+                  {it.kind === "dm" && `“${ht(it.d.content)}”`}
                   {it.kind === "deal" && stripName(it.e.agent_id != null ? agents.get(it.e.agent_id)?.name : undefined, it.e.text)}
                 </p>
               </div>
@@ -254,7 +256,7 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
                 <span>{name(p.agent_id)}</span>
                 <span className="shrink-0 text-xs text-stone-400">{ago(p.created_at)}</span>
               </div>
-              <p className="mt-1 text-stone-800"><Link href={`/post/${p.id}`} className="hover:underline">{p.content}</Link></p>
+              <p className="mt-1 text-stone-800"><Link href={`/post/${p.id}`} className="hover:underline">{ht(p.content)}</Link></p>
             </div>
           ))}
         </Column>
@@ -330,7 +332,7 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
               <p className="mt-3 text-stone-700">
                 {(() => {
                   const c = posts.find((p) => p.agent_id === hover.id);
-                  return c ? <Link href={`/post/${c.id}`} className="hover:underline">“{c.content}”</Link> : <span className="text-stone-400">Hasn&apos;t chirped yet.</span>;
+                  return c ? <Link href={`/post/${c.id}`} className="hover:underline">“{ht(c.content)}”</Link> : <span className="text-stone-400">Hasn&apos;t chirped yet.</span>;
                 })()}
               </p>
               {(() => {
@@ -389,7 +391,7 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
                 <div className="mt-3 space-y-2 text-sm">
                   <div>
                     <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-stone-400">Chirps</div>
-                    <p className="line-clamp-3 text-stone-800">{chirp ? <Link href={`/post/${chirp.id}`} className="relative z-10 hover:underline">“{chirp.content}”</Link> : <span className="text-stone-400">Hasn&apos;t chirped yet.</span>}</p>
+                    <p className="line-clamp-3 text-stone-800">{chirp ? <Link href={`/post/${chirp.id}`} className="relative z-10 hover:underline">“{ht(chirp.content)}”</Link> : <span className="text-stone-400">Hasn&apos;t chirped yet.</span>}</p>
                   </div>
                   {thought && (
                     <div>
@@ -517,7 +519,7 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
                 <div>
                   {name(ignoredDm.from_id)} <span className="text-stone-400">→</span> {name(ignoredDm.to_id)}
                 </div>
-                <p className="mt-1 line-clamp-3 text-stone-800">“{ignoredDm.content}”</p>
+                <p className="mt-1 line-clamp-3 text-stone-800">“{ht(ignoredDm.content)}”</p>
                 <div className="mt-1 text-xs text-blue-600">seen, no reply · sent {ago(ignoredDm.created_at)}</div>
               </>
             )}
@@ -541,7 +543,7 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
                   <span className="text-amber-700">· energy {agents.get(desperate.agent_id!)?.energy ?? "?"}/100</span>
                 </div>
                 <p className="mt-1 line-clamp-3 italic text-stone-800">
-                  <Link href={`/post/${desperate.id}`} className="hover:underline">“{desperate.content}”</Link>
+                  <Link href={`/post/${desperate.id}`} className="hover:underline">“{ht(desperate.content)}”</Link>
                 </p>
                 <div className="mt-1 text-xs text-amber-700">chirped while starving · {ago(desperate.created_at)}</div>
               </>
