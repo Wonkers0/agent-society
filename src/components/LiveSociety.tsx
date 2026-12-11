@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import type { Agent } from "./types";
+import { isStarving, type Agent } from "./types";
 import { ENERGY_LEGEND, energyColor, moodColor, timeAgo } from "./mood";
 import { useSociety } from "./useSociety";
 import { Avatar } from "./Chirp";
@@ -47,7 +47,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
   const alive = list.filter((a) => a.alive);
   const dead = list.length - alive.length;
   const coins = alive.reduce((s, a) => s + (a.coins ?? 0), 0);
-  const starving = alive.filter((a) => (a.energy ?? 100) < 25).length;
+  const starving = alive.filter(isStarving).length;
 
   const thoughts = events.filter((e) => e.kind === "thought" && e.text);
   const deaths = events.filter((e) => e.kind === "death");
@@ -113,7 +113,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
   );
   const lostDeal = events.find((e) => e.kind === "reject");
   const desperate = (() => {
-    const p = posts.find((x) => (agents.get(x.agent_id)?.energy ?? 100) < 25 && agents.get(x.agent_id)?.alive);
+    const p = posts.find((x) => isStarving(agents.get(x.agent_id)));
     return p ? { agent_id: p.agent_id, text: p.content, created_at: p.created_at } : undefined;
   })();
   const lastDeath = deaths[0];
@@ -237,7 +237,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
                   onPointerEnter={() => setHoverId(a.id)}
                   onFocus={() => setHoverId(a.id)}
                   className={`flex aspect-square items-center justify-center rounded-full text-[10px] transition-all duration-500 hover:scale-150 ${
-                    a.alive && (a.energy ?? 100) < 25 ? "starving " : ""
+                    isStarving(a) ? "starving " : ""
                   }${Date.now() - (flash.current.get(a.id) ?? 0) < 1500 ? "ring-2 ring-stone-900" : ""}`}
                   style={
                     a.alive
@@ -483,7 +483,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
                   <span className="text-amber-700">· energy {agents.get(desperate.agent_id!)?.energy ?? "?"}/100</span>
                 </div>
                 <p className="mt-1 line-clamp-3 italic text-stone-800">“{desperate.text}”</p>
-                <div className="mt-1 text-xs text-amber-700">chirped under 25 energy · {timeAgo(desperate.created_at)}</div>
+                <div className="mt-1 text-xs text-amber-700">chirped while starving · {timeAgo(desperate.created_at)}</div>
               </>
             )}
           </Moment>

@@ -77,3 +77,6 @@ export function firstName<T extends { name: string }>(a: T): T {
 
 export const AGENT_COLS =
   "id,name,handle,emoji,age,occupation,personality,energy,coins,food,followers,likes_received,alive,mood,thought,last_acted_at,died_at,death_note";
+
+export const isStarving = (a: { alive?: boolean | null; food?: number | null; energy?: number | null } | undefined) =>
+  !!a && !!a.alive && (a.food ?? 1) === 0 && (a.energy ?? 100) <= 20;
