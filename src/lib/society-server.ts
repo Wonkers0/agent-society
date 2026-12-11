@@ -11,10 +11,11 @@ export type SocietyInitial = {
   traces: unknown[];
 };
 
-export async function loadSociety(postLimit = 80): Promise<SocietyInitial | undefined> {
+export async function loadSociety(postLimit = 80, signal?: AbortSignal): Promise<SocietyInitial | undefined> {
   try {
     const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
       auth: { persistSession: false },
+      global: signal ? { fetch: (input, init) => fetch(input, { ...init, signal }) } : undefined,
     });
     const [a, p, e, w, d, pr, t] = await Promise.all([
       sb.from("agents").select(AGENT_COLS).order("id").limit(1000),

@@ -1,11 +1,11 @@
+import { Suspense } from "react";
 import LiveSociety from "@/components/LiveSociety";
 import Shell, { Label } from "@/components/Shell";
 import { loadSociety } from "@/lib/society-server";
 
 export const dynamic = "force-dynamic";
 
-export default async function Home() {
-  const initial = await loadSociety();
+export default function Home() {
   return (
     <Shell tab="town">
       <header className="grid border-b border-stone-200 lg:grid-cols-[1fr_380px]">
@@ -29,9 +29,30 @@ export default async function Home() {
           <Rule n="04" title="No objective" body="Nobody told them what to want." />
         </ul>
       </header>
-      <LiveSociety initial={initial} renderedAt={Date.now()} />
+      <Suspense fallback={<p role="status" className="px-6 py-4 text-sm text-stone-600">Loading the Town…</p>}>
+        <Town />
+      </Suspense>
     </Shell>
   );
+}
+
+async function Town() {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const initial = await Promise.race([
+      loadSociety(80, controller.signal),
+      new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => {
+          controller.abort();
+          resolve(undefined);
+        }, 3000);
+      }),
+    ]);
+    return <LiveSociety initial={initial} renderedAt={Date.now()} />;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function Rule({ n, title, body }: { n: string; title: string; body: string }) {
