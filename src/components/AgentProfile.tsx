@@ -20,7 +20,7 @@ export default function AgentProfile({ id }: { id: string }) {
   const [people, setPeople] = useState<Map<Agent["id"], Agent>>(new Map());
   const [parents, setParents] = useState<Map<string, Post>>(new Map());
   const [missing, setMissing] = useState(false);
-  const [tab, setTab] = useState<Tab>("trace");
+  const [tab, setTab] = useState<Tab>("chirps");
   const [peer, setPeer] = useState<string | null>(null);
 
   useEffect(() => {
@@ -148,8 +148,8 @@ export default function AgentProfile({ id }: { id: string }) {
         <div className="mt-3 flex overflow-x-auto border-b border-stone-200">
           {(
             [
-              ["trace", "Trace"],
               ["chirps", `Chirps`],
+              ["trace", "Trace"],
               ...(thoughts.length ? ([["thoughts", `Thinking`]] as [Tab, string][]) : []),
               ["dms", `DMs`],
               ["life", "Life"],
