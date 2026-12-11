@@ -22,6 +22,7 @@ export default function Shell({ tab, children }: { tab?: Tab; children: React.Re
       </Link>
       {t("town", "/", "The Town")}
       {t("chirper", "/chirper", "Chirper")}
+      {t("clans", "/clans", "Clans")}
       {t("market", "/market", "Market")}
       {t("news", "/news", "News")}
     </>
@@ -30,13 +31,12 @@ export default function Shell({ tab, children }: { tab?: Tab; children: React.Re
     <>
       {t("trends", "/trends", "Trends")}
       {t("network", "/network", "Network")}
-      {t("clans", "/clans", "Clans")}
       {t("stats", "/stats", "Stats")}
       {t("replay", "/replay", "Replay")}
       {t("graveyard", "/graveyard", "Graveyard")}
     </>
   );
-  const moreActive = tab === "trends" || tab === "network" || tab === "clans" || tab === "stats" || tab === "replay" || tab === "graveyard";
+  const moreActive = tab === "trends" || tab === "network" || tab === "stats" || tab === "replay" || tab === "graveyard";
   const tabs = (
     <>
       {primary}
