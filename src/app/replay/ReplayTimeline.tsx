@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { ENERGY_LEGEND, energyColor } from "@/components/mood";
 import { Label } from "@/components/Shell";
 import { FRAME_MS, getFrame, type Replay } from "./timeline";
@@ -13,11 +13,27 @@ function elapsed(ms: number) {
   return [hours, minutes, seconds % 60].map((part) => String(part).padStart(2, "0")).join(":");
 }
 
+const AgentTile = memo(function AgentTile({ id, name, alive, energy }: ReturnType<typeof getFrame>["agents"][number]) {
+  const description = alive ? `${name} · energy ${energy}/100` : `${name} · dead`;
+  return (
+    <Link
+      href={`/agent/${id}`}
+      prefetch={false}
+      aria-label={description}
+      title={description}
+      className="flex aspect-square items-center justify-center rounded-full text-[8px] leading-none text-stone-500 hover:scale-125 focus-visible:outline-2"
+      style={{ background: alive ? energyColor(energy) : "#e7e5e4" }}
+    >
+      {!alive && "✕"}
+    </Link>
+  );
+});
+
 export default function ReplayTimeline({ replay }: { replay: Replay }) {
   const last = Math.ceil((replay.end - replay.start) / FRAME_MS);
   const [frame, setFrame] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const current = getFrame(replay, frame);
+  const current = useMemo(() => getFrame(replay, frame), [replay, frame]);
   const offset = elapsed(current.at - replay.start);
   const isPlaying = playing && frame < last;
 
@@ -86,22 +102,10 @@ export default function ReplayTimeline({ replay }: { replay: Replay }) {
             ))}
             <span>✕ dead</span>
           </div>
-          <div className="grid gap-1" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(20px, 1fr))" }}>
-            {current.agents.map((agent) => {
-              const description = agent.alive ? `${agent.name} · energy ${agent.energy}/100` : `${agent.name} · dead`;
-              return (
-                <Link
-                  key={agent.id}
-                  href={`/agent/${agent.id}`}
-                  aria-label={description}
-                  title={description}
-                  className="flex aspect-square items-center justify-center rounded-full text-[10px] text-stone-500 hover:scale-125 focus-visible:outline-2"
-                  style={{ background: agent.alive ? energyColor(agent.energy) : "#e7e5e4" }}
-                >
-                  {!agent.alive && "✕"}
-                </Link>
-              );
-            })}
+          <div className={current.agents.length > 500
+            ? "grid grid-cols-[repeat(auto-fill,minmax(11px,1fr))] gap-0.5"
+            : "grid grid-cols-[repeat(auto-fill,minmax(20px,1fr))] gap-1"}>
+            {current.agents.map((agent) => <AgentTile key={agent.id} {...agent} />)}
           </div>
           <p className="mt-4 text-xs text-stone-500">Historical energy uses the last reading stored in a tool trace, or the starting value before the first reading. Energy changes between readings aren’t recorded.</p>
         </section>
