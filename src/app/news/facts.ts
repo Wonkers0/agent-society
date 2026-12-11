@@ -55,7 +55,7 @@ export async function loadFacts(windowMin = 90) {
     const coins = typeof ev.data?.item === "string" ? qty * 10 : Number(ev.text.match(/(\d+) coins?\.?$/)?.[1] ?? 0);
     facts.push({ id: `${ev.kind}-${ev.id}`, section: "Trades", text: ev.text, at: ev.created_at, score: coins, refs: [...agent(ev.agent_id), ...agent(ev.target_id)] });
   }
-  for (const of of offers.filter((x) => x.status === "rejected").slice(0, 12)) {
+  for (const of of offers.filter((x) => x.status === "rejected" && x.give_coins + x.give_food + x.want_coins + x.want_food > 0).slice(0, 12)) {
     facts.push({
       id: `reject-${of.id}`, section: "Refused", at: of.created_at, score: 10 + of.give_coins + of.want_coins,
       text: `${names.get(of.to_id) ?? "?"} rejected ${names.get(of.from_id) ?? "?"}'s offer of ${side(of.give_coins, of.give_food)} for ${side(of.want_coins, of.want_food)}.${of.note ? ` Note attached: "${clip(of.note, 120)}"` : ""}`,
@@ -63,23 +63,28 @@ export async function loadFacts(windowMin = 90) {
     });
   }
 
-  const hr = await db.from("hunts").select("id,status,created_at,hunt_members(agent_id)").in("status", ["succeeded", "failed"]).gte("created_at", since).order("id", { ascending: false }).limit(1000);
+  const closed = (st: string) => db.from("hunts").select("id", { count: "exact", head: true }).eq("status", st).gte("created_at", since);
+  const [hr, hok, hfail] = await Promise.all([
+    db.from("hunts").select("id,status,created_at,hunt_members(agent_id)").eq("status", "succeeded").gte("created_at", since).order("id", { ascending: false }).limit(300),
+    closed("succeeded"),
+    closed("failed"),
+  ]);
   const hunts = new Map<number, { ok: boolean; n: number; members: number[]; at: string }>();
   for (const h of (hr.data ?? []) as { id: number; status: string; created_at: string; hunt_members: { agent_id: number }[] | null }[]) {
     const members = (h.hunt_members ?? []).map((m) => m.agent_id);
     hunts.set(h.id, { ok: h.status === "succeeded", n: members.length, members, at: h.created_at });
   }
-  if (hunts.size) {
+  const nOk = hok.count ?? 0, nFail = hfail.count ?? 0;
+  if (nOk + nFail) {
     const all = [...hunts.entries()];
-    const ok = all.filter(([, h]) => h.ok);
     facts.push({
-      id: "hunts-summary", section: "Hunts", at: all[0][1].at, score: 90,
-      text: `${pl(all.length, "hunt")} closed in the last ${windowMin} minutes: ${ok.length} succeeded, ${all.length - ok.length} failed for lack of 3 joiners.`,
+      id: "hunts-summary", section: "Hunts", at: new Date().toISOString(), score: 90,
+      text: `${pl(nOk + nFail, "hunt")} closed in the last ${windowMin} minutes: ${nOk} succeeded, ${nFail} failed for lack of 3 joiners.`,
       refs: [],
     });
     for (const [id, h] of all.sort((x, y) => y[1].n - x[1].n).slice(0, 4))
       facts.push({
-        id: `hunt-${id}`, section: "Hunts", at: h.at, score: (h.ok ? 60 : 30) + h.n * 5,
+        id: `hunt-${id}`, section: "Hunts", at: h.at, score: 50 + Math.min(h.n, 40),
         text: h.ok ? `Hunt ${id} succeeded with ${h.n} beings; each got their own ingredient.` : `Hunt ${id} failed: only ${h.n} of the 3 beings needed joined.`,
         refs: h.members.slice(0, 8).flatMap((x) => agent(x)),
       });
