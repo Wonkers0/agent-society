@@ -14,7 +14,8 @@ type Ev = { id: Id; agent_id: Id | null; target_id: Id | null; kind: string; tex
 type Reply = { id: Id; agent_id: Id; reply_to: Id; content: string; created_at: string };
 type Parent = { id: Id; agent_id: Id };
 
-export type Moment = { key: string; at: string; who: Id[]; parts: (string | { id: Id })[]; href?: string };
+type Part = string | { id: Id };
+export type Moment = { key: string; at: string; who: Id[]; parts: Part[]; detail?: Part[]; href?: string; dead?: Id; hunt?: { id: string; starter: Id } };
 
 const n = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
 const plural = (q: number, w: string) => `${q} ${w}`;
@@ -51,7 +52,7 @@ export function pickMoments(events: Ev[], replies: Reply[], parents: Parent[], a
   const deaths: Moment[] = [];
   for (const e of events) {
     if (e.kind === "death" && e.agent_id != null) {
-      deaths.push({ key: `d${e.id}`, at: e.created_at, who: [e.agent_id], parts: [{ id: e.agent_id }, " starved to death."] });
+      deaths.push({ key: `d${e.id}`, at: e.created_at, who: [e.agent_id], dead: e.agent_id, parts: [{ id: e.agent_id }, " starved to death."] });
     }
     if (e.kind !== "gift" || e.agent_id == null || e.target_id == null || e.agent_id === e.target_id) continue;
     const what = e.data?.item ? plural(n(e.data.qty) || 1, String(e.data.item)) : (e.text ?? "").replace(/^.*? gave .*? (?=\d)/, "").replace(/\.$/, "");
@@ -73,6 +74,7 @@ export function pickMoments(events: Ev[], replies: Reply[], parents: Parent[], a
       : {
           key: `h${k}`,
           at: h.at,
+          hunt: { id: k, starter: h.starter },
           who: [h.starter, ...h.who.filter((w) => w !== h.starter)].slice(0, 5),
           parts: [`${h.members} agents joined `, { id: h.starter }, `'s hunt and it succeeded. All the spoils${h.spoils ? ` (${h.spoils})` : ""} went to `, { id: h.starter }, "."],
         },
@@ -115,14 +117,59 @@ async function loadMoments(since: string | null | undefined, agents: Map<Id, Age
   const want = new Set<string>();
   for (const e of events) for (const x of [e.agent_id, e.target_id, e.data?.starter as Id | undefined]) if (x != null) want.add(String(x));
   for (const x of [...replies, ...parents]) want.add(String(x.agent_id));
-  const missing = [...want].filter((id) => !agents.has(Number(id)) && !agents.has(id));
   const extra = new Map<Id, Agent>();
-  if (missing.length) {
+  const fetchMissing = async (ids: Iterable<string>) => {
+    const missing = [...new Set(ids)].filter((id) => !agents.has(Number(id)) && !agents.has(id) && !extra.has(Number(id)));
+    if (!missing.length) return;
     const { data } = await sb.from("agents").select("id,name,emoji,energy,food,alive").in("id", missing.slice(0, 300));
     for (const a of (data ?? []) as Agent[]) extra.set(a.id, { ...a, name: a.name.split(" ")[0] });
-  }
-  const all = new Map<Id, Agent>([...agents, ...extra]);
-  return { moments: pickMoments(events, replies, parents, all), extra };
+  };
+  await fetchMissing(want);
+  const moments = pickMoments(events, replies, parents, new Map<Id, Agent>([...agents, ...extra]));
+  const more: string[] = [];
+  await Promise.all(moments.map(async (m) => {
+    if (m.dead != null) {
+      const [lp, ld] = await Promise.all([
+        sb.from("posts").select("content,created_at").eq("agent_id", m.dead).lte("created_at", m.at).order("created_at", { ascending: false }).limit(1),
+        sb.from("dms").select("to_id,content,created_at").eq("from_id", m.dead).lte("created_at", m.at).order("created_at", { ascending: false }).limit(1),
+      ]);
+      const post = lp.data?.[0] as { content: string; created_at: string } | undefined;
+      const dm = ld.data?.[0] as { to_id: Id; content: string; created_at: string } | undefined;
+      const quote = (t: string) => `“${t.length > 140 ? t.slice(0, 137).trimEnd() + "…" : t}”`;
+      if (dm && (!post || dm.created_at > post.created_at)) {
+        more.push(String(dm.to_id));
+        m.detail = ["Last message, to ", { id: dm.to_id }, `: ${quote(dm.content)}`];
+      } else if (post) m.detail = [`Last chirp: ${quote(post.content)}`];
+    }
+    if (m.hunt) {
+      const { id, starter } = m.hunt;
+      const [hm, gv] = await Promise.all([
+        sb.from("hunt_members").select("agent_id").eq("hunt_id", id),
+        sb.from("events").select("target_id,data,created_at").eq("kind", "gift").eq("agent_id", starter).gte("created_at", m.at).limit(200),
+      ]);
+      const joiners = ((hm.data ?? []) as { agent_id: Id }[]).map((x) => x.agent_id).filter((x) => String(x) !== String(starter));
+      if (!joiners.length) return;
+      const got = new Map<string, Map<string, number>>();
+      for (const g of (gv.data ?? []) as { target_id: Id; data: Record<string, unknown> | null }[]) {
+        if (!g.data?.item) continue;
+        const per = got.get(String(g.target_id)) ?? new Map<string, number>();
+        per.set(String(g.data.item), (per.get(String(g.data.item)) ?? 0) + (n(g.data.qty) || 1));
+        got.set(String(g.target_id), per);
+      }
+      const shown = [...joiners].sort((a, b) => (got.has(String(b)) ? 1 : 0) - (got.has(String(a)) ? 1 : 0)).slice(0, 8);
+      more.push(...shown.map(String));
+      const detail: Part[] = ["Since then, ", { id: starter }, " has given: "];
+      shown.forEach((j, i) => {
+        const per = got.get(String(j));
+        if (i) detail.push(" · ");
+        detail.push({ id: j }, per ? ` ${[...per].map(([item, q]) => plural(q, item)).join(", ")}` : " nothing");
+      });
+      if (joiners.length > shown.length) detail.push(` · ${joiners.length - shown.length} more joiners`);
+      m.detail = detail;
+    }
+  }));
+  await fetchMissing(more);
+  return { moments, extra };
 }
 
 export default function HappeningNow({
@@ -215,6 +262,11 @@ export default function HappeningNow({
                 <p className="text-[15px] leading-snug text-stone-800">
                   {m.parts.map((p, i) => (typeof p === "string" ? <span key={i}>{p}</span> : <span key={i}>{name(p.id)}</span>))}
                 </p>
+                {m.detail && (
+                  <p className="mt-1 text-sm leading-snug text-stone-500">
+                    {m.detail.map((p, i) => (typeof p === "string" ? <span key={i}>{p}</span> : <span key={i}>{name(p.id)}</span>))}
+                  </p>
+                )}
                 <div className="mt-1 flex gap-3 text-xs text-stone-400">
                   <span>{timeAgo(m.at, now)}</span>
                   {m.href && (
