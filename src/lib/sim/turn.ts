@@ -3,6 +3,22 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { RULES, turnSchema } from "./prompt";
 
 export const MODEL = process.env.SIM_MODEL || "openai/gpt-6-luna";
+export const FALLBACK_MODEL = process.env.SIM_FALLBACK_MODEL || "google/gemini-2.5-flash-lite";
+let primaryBlockedUntil = 0;
+
+async function think(system: string, prompt: string) {
+  const call = (model: string) =>
+    generateObject({ model, schema: turnSchema, system, prompt, abortSignal: AbortSignal.timeout(45000) });
+  if (Date.now() >= primaryBlockedUntil) {
+    try {
+      return { ...(await call(MODEL)), model: MODEL };
+    } catch (e) {
+      if (!/free tier|credit|RestrictedModels|customer_verification/i.test(String(e))) throw e;
+      primaryBlockedUntil = Date.now() + 60_000;
+    }
+  }
+  return { ...(await call(FALLBACK_MODEL)), model: FALLBACK_MODEL };
+}
 
 type Agent = {
   id: number; name: string; handle: string | null; emoji: string; age: number | null; occupation: string | null;
@@ -111,13 +127,7 @@ What goes through your mind, and what do you do?`;
 
 export async function runTurn(db: SupabaseClient, me: Agent, s: Shared, secret: string) {
   const { system, user } = await buildPrompt(db, me, s);
-  const { object } = await generateObject({
-    model: MODEL,
-    schema: turnSchema,
-    system,
-    prompt: user,
-    abortSignal: AbortSignal.timeout(45000),
-  });
+  const { object, model } = await think(system, user);
   const { error } = await db.rpc("apply_turn", {
     p_agent: me.id,
     p_thought: object.thought,
@@ -126,5 +136,5 @@ export async function runTurn(db: SupabaseClient, me: Agent, s: Shared, secret: 
     p_secret: secret,
   });
   if (error) throw error;
-  return { id: me.id, name: me.name, ...object };
+  return { id: me.id, name: me.name, model, ...object };
 }
