@@ -30,16 +30,29 @@ function happened(s: Step): string {
   return a;
 }
 
-export default function LatestWake({ agents, initial }: { agents: Map<Agent["id"], Agent>; initial?: unknown[] }) {
-  const init = (initial ?? []) as Trace[];
+export default function LatestWake({
+  agents,
+  initial,
+  since,
+}: {
+  agents: Map<Agent["id"], Agent>;
+  initial?: unknown[];
+  since?: string | null;
+}) {
+  const fresh = (t: Trace) => !since || t.created_at >= since;
+  const init = ((initial ?? []) as Trace[]).filter(fresh);
   const [traces, setTraces] = useState<Trace[]>(init);
   const [shown, setShown] = useState<Trace | null>(() => (init.length ? [...init.slice(0, 15)].sort((a, b) => score(b) - score(a))[0] : null));
   const latest = useRef<Trace[]>(init);
+  const sinceRef = useRef(since);
+  useEffect(() => {
+    sinceRef.current = since;
+  }, [since]);
 
   useEffect(() => {
     const sb = supabaseBrowser();
     const pickBest = () => {
-      const l = latest.current;
+      const l = latest.current.filter((t) => !sinceRef.current || t.created_at >= sinceRef.current);
       if (!l.length) return;
       const best = [...l.slice(0, 15)].sort((a, b) => score(b) - score(a))[0];
       setShown(best);
@@ -69,7 +82,7 @@ export default function LatestWake({ agents, initial }: { agents: Map<Agent["id"
     };
   }, []);
 
-  const t = shown;
+  const t = shown && fresh(shown) ? shown : null;
   const a = t ? agents.get(t.agent_id) : undefined;
   const steps = (t?.steps ?? []).filter((s) => !/^(think|set_mood)$/.test(toolOf(s)) && !/used all \d+ actions/.test(happened(s)));
   const think = (t?.steps ?? []).find((s) => toolOf(s) === "think")?.args?.thought as string | undefined;
@@ -102,7 +115,7 @@ export default function LatestWake({ agents, initial }: { agents: Map<Agent["id"
                 {a.name}
               </Link>
               <div className="text-xs text-stone-500">
-                tick {t.tick ?? "?"} · {timeAgo(t.created_at)} · energy {a.energy}/100 · {a.coins}¢{mood ? ` · mood: ${mood}` : ""}
+                {timeAgo(t.created_at)} · energy {a.energy}/100 · {a.coins}¢{mood ? ` · mood: ${mood}` : ""}
               </div>
             </div>
           </div>

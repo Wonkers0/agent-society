@@ -164,7 +164,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
 
       {/* Above the fold: one wake + interactions-first feed */}
       <section className="grid border-b border-stone-200 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-        <LatestWake agents={agents} initial={initial?.traces} />
+        <LatestWake agents={agents} initial={initial?.traces} since={world?.started_at} />
         <Column title="Chirper" sub="conversations & deals first, then chirps" more={{ href: "/chirper", label: "Open Chirper →" }}>
           {interactions.length === 0 && solo.length === 0 && <Empty />}
           {interactions.map(({ key, node }) => {

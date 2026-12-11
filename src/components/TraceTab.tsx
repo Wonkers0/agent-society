@@ -87,7 +87,7 @@ export default function TraceTab({ agentId }: { agentId: string }) {
         >
           <div className="flex items-center justify-between font-mono text-[11px] uppercase tracking-[0.18em] text-stone-400">
             <span>
-              Wake{t.tick != null ? ` · tick ${t.tick}` : ""}
+              Wake
               {t.model ? ` · ${t.model}` : ""}
               {t.input_tokens != null
                 ? ` · ${t.input_tokens}→${t.output_tokens ?? 0} tok`
