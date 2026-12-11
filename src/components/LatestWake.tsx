@@ -14,7 +14,27 @@ type Trace = { id: number | string; agent_id: number; tick?: number | null; step
 const SOCIAL = /^(post|reply|dm|offer|gift|accept|reject|trade)/;
 const toolOf = (s: Step) => s.tool ?? s.name ?? "?";
 
+export function priceGap(t: Trace): { quote: string; tool: string; price: number } | null {
+  const think = (t.steps ?? []).find((s) => toolOf(s) === "think")?.args?.thought;
+  if (typeof think !== "string") return null;
+  const said = [...think.matchAll(/(\d+)\s*(?:-\s*\d+\s*)?(?:coins?|¢)/gi)];
+  if (!said.length) return null;
+  const nums = new Set(said.flatMap((m) => m[0].match(/\d+/g)!.map(Number)));
+  for (const s of t.steps ?? []) {
+    const price = Number((s.args as { price?: unknown } | null)?.price);
+    if (!Number.isFinite(price) || toolOf(s) === "think") continue;
+    if (!nums.has(price)) {
+      const m = said[0];
+      const i = m.index ?? 0;
+      const quote = think.slice(Math.max(0, think.lastIndexOf(" ", Math.max(0, i - 40)) + 1), i + m[0].length).trim();
+      return { quote, tool: toolOf(s), price };
+    }
+  }
+  return null;
+}
+
 function score(t: Trace) {
+  if (priceGap(t)) return 10;
   const tools = (t.steps ?? []).map(toolOf);
   return (tools.some((x) => SOCIAL.test(x) && x !== "post") ? 4 : 0) + (tools.includes("post") ? 2 : 0) + (tools.includes("think") ? 1 : 0);
 }
@@ -73,6 +93,7 @@ export default function LatestWake({ agents }: { agents: Map<Agent["id"], Agent>
   const steps = (t?.steps ?? []).filter((s) => !/^(think|set_mood)$/.test(toolOf(s)) && !/used all \d+ actions/.test(happened(s)));
   const think = (t?.steps ?? []).find((s) => toolOf(s) === "think")?.args?.thought as string | undefined;
   const mood = (t?.steps ?? []).find((s) => toolOf(s) === "set_mood")?.args?.mood as string | undefined;
+  const gap = t ? priceGap(t) : null;
   const chirp = steps.find((s) => toolOf(s) === "post")?.args?.text as string | undefined;
 
   return (
@@ -105,6 +126,12 @@ export default function LatestWake({ agents }: { agents: Map<Agent["id"], Agent>
               </div>
             </div>
           </div>
+          {gap && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+              <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-amber-700">Thought one thing, did another</div>
+              Thought “…{gap.quote}”, then called <b>{gap.tool}</b> at <b>{gap.price}¢</b>.
+            </div>
+          )}
           <div>
             <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-stone-400">Chirped</div>
             <p className="mt-1 text-xl leading-snug tracking-tight text-stone-900">

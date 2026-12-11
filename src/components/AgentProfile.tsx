@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { firstName, type Agent, type Dm, type Post, type SimEvent } from "./types";
-import { moodColor, timeAgo } from "./mood";
+import { energyColor, moodColor, timeAgo } from "./mood";
 import { Bars, EVENT_ICON, stripName } from "./LiveSociety";
 import TraceTab from "./TraceTab";
 import { Avatar, Chirp } from "./Chirp";
@@ -99,7 +99,7 @@ export default function AgentProfile({ id }: { id: string }) {
   const activePeer = peer ?? convoList[0]?.[0] ?? null;
   const thread = activePeer ? [...(convos.get(activePeer) ?? [])].reverse() : [];
 
-  const color = agent.alive ? moodColor(agent.mood) : "#a8a29e";
+  const color = agent.alive ? energyColor(agent.energy) : "#a8a29e";
 
   return (
     <div className="grid md:grid-cols-[1fr_340px]">

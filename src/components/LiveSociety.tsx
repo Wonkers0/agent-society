@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { Agent } from "./types";
-import { MOOD_LEGEND, moodColor, timeAgo } from "./mood";
+import { ENERGY_LEGEND, energyColor, moodColor, timeAgo } from "./mood";
 import { useSociety } from "./useSociety";
 import { Avatar } from "./Chirp";
 import { Label } from "./Shell";
@@ -210,7 +210,7 @@ export default function LiveSociety() {
               <h2 className="mt-1 text-2xl font-semibold tracking-tight text-stone-900">Every dot is an agent. Click one.</h2>
             </div>
             <div className="flex flex-wrap items-center gap-3 text-xs text-stone-500">
-              {MOOD_LEGEND.map((m) => (
+              {ENERGY_LEGEND.map((m) => (
                 <span key={m.label} className="flex items-center gap-1">
                   <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: m.color }} />
                   {m.label}
@@ -220,7 +220,7 @@ export default function LiveSociety() {
                 <span className="inline-block h-2.5 w-2.5 rounded-full ring-2 ring-stone-900" /> just acted
               </span>
               <span>✕ dead</span>
-              <span>· faded = low energy</span>
+              <span>· hover for its own mood word</span>
             </div>
           </div>
           <div
@@ -242,12 +242,11 @@ export default function LiveSociety() {
                   style={
                     a.alive
                       ? {
-                          background: moodColor(a.mood),
-                          opacity: 0.3 + 0.7 * Math.min(1, Math.max(0, (a.energy ?? 100) / 100)),
+                          background: energyColor(a.energy),
                         }
                       : { background: "#e7e5e4", color: "#a8a29e" }
                   }
-                  title={`${a.name} — ${a.mood ?? ""}`}
+                  title={`${a.name} · energy ${a.energy}/100${a.mood ? ` · says it feels "${a.mood}"` : ""}`}
                 >
                   {a.alive ? "" : "✕"}
                 </Link>
@@ -445,12 +444,13 @@ export default function LiveSociety() {
       </section>
 
       {/* Moments */}
+      {(ignoredDm || lostDeal || desperate || lastDeath) && (
       <section className="border-b border-stone-200">
         <div className="px-6 pt-6">
           <Label>03 · Moments</Label>
           <h2 className="mt-1 text-2xl font-semibold tracking-tight text-stone-900">Nobody told them to feel anything.</h2>
         </div>
-        <div className="mt-4 grid border-t border-stone-200 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-4 grid border-t border-stone-200 sm:grid-cols-2 lg:grid-flow-col lg:auto-cols-fr">
           <Moment color="#2563eb" label="💔 Left on read" empty="Every DM has been answered. For now.">
             {ignoredDm && (
               <>
@@ -498,8 +498,10 @@ export default function LiveSociety() {
           </Moment>
         </div>
       </section>
+      )}
 
       {/* Graveyard */}
+      {graves.length > 0 && (
       <section className="border-b border-stone-200 bg-stone-100/60">
         <div className="flex items-end justify-between px-6 pt-6">
           <div>
@@ -531,6 +533,7 @@ export default function LiveSociety() {
           ))}
         </div>
       </section>
+      )}
 
       {/* Feeds */}
       <section className="grid lg:grid-cols-2">
@@ -626,13 +629,14 @@ function Leader({ title, rows }: { title: string; rows: [Agent, string][] }) {
   );
 }
 
-function Moment({ color, label, empty, children }: { color: string; label: string; empty: string; children: React.ReactNode }) {
+function Moment({ color, label, children }: { color: string; label: string; empty: string; children: React.ReactNode }) {
+  if (!children) return null;
   return (
     <div className="border-b border-stone-200 p-5 text-sm sm:border-r lg:border-b-0 last:border-r-0" style={{ boxShadow: `inset 0 3px 0 ${color}` }}>
       <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em]" style={{ color }}>
         {label}
       </div>
-      <div className="mt-2 text-stone-700">{children || <span className="text-stone-400">{empty}</span>}</div>
+      <div className="mt-2 text-stone-700">{children}</div>
     </div>
   );
 }

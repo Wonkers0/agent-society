@@ -8,13 +8,25 @@ const MOODS: [RegExp, string, string][] = [
   [/curio|intrig|playful|amus|calm|neutral|pensive|thought|reflect|wonder|wry|dry|sardonic|pragmatic|wary|steady/i, "#94a3b8", "curious"],
 ];
 
+// Mood words are the agent's own; we don't map them to colors. Color encodes energy only.
 export function moodColor(mood: string | null | undefined): string {
-  if (!mood) return "#71717a";
-  for (const [re, c] of MOODS) if (re.test(mood)) return c;
-  return "#a1a1aa";
+  void mood;
+  return "#57534e";
 }
 
+export function energyColor(energy: number | null | undefined): string {
+  const e = energy ?? 100;
+  return e < 25 ? "#e11d48" : e < 50 ? "#f59e0b" : "#22c55e";
+}
+
+export const ENERGY_LEGEND = [
+  { color: "#22c55e", label: "energy 50+" },
+  { color: "#f59e0b", label: "25–49" },
+  { color: "#e11d48", label: "under 25" },
+];
+
 export const MOOD_LEGEND = MOODS.map(([, c, l]) => ({ color: c, label: l }));
+void MOOD_LEGEND;
 
 export function timeAgo(iso: string | null | undefined): string {
   if (!iso) return "";

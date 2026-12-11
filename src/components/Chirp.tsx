@@ -1,9 +1,9 @@
 import Link from "next/link";
 import type { Agent, Post } from "./types";
-import { moodColor, timeAgo } from "./mood";
+import { energyColor, timeAgo } from "./mood";
 
 export function Avatar({ a, size = 40 }: { a?: Agent | null; size?: number }) {
-  const bg = a ? (a.alive ? moodColor(a.mood) + "33" : "#e7e5e4") : "#e7e5e4";
+  const bg = a ? (a.alive ? energyColor(a.energy) + "33" : "#e7e5e4") : "#e7e5e4";
   return (
     <div
       className="flex shrink-0 items-center justify-center rounded-full ring-1 ring-stone-200"
