@@ -97,7 +97,7 @@ const fmtOrders = (orders: Order[], names: Map<number, string>) =>
 
 type Shared = {
   deaths: string;
-  world: { tick: number; food_price: number; food_stock: number };
+  world: { tick: number; food_price: number; food_stock: number; wild_food: number };
   alive: number;
   names: Map<number, string>;
   richest: string;
@@ -106,7 +106,7 @@ type Shared = {
 export async function loadShared(db: SupabaseClient): Promise<Shared> {
   const [deaths, world, agents] = await Promise.all([
     db.from("agents").select("name,died_tick").eq("alive", false).order("died_at", { ascending: false }).limit(5),
-    db.from("world").select("tick,food_price,food_stock").eq("id", 1).single(),
+    db.from("world").select("tick,food_price,food_stock,wild_food").eq("id", 1).single(),
     db.from("agents").select("id,name,alive,coins"),
   ]);
   const names = new Map<number, string>();
@@ -117,7 +117,7 @@ export async function loadShared(db: SupabaseClient): Promise<Shared> {
   }
   return {
     deaths: (deaths.data ?? []).map((d) => `- ${JSON.stringify({ name: first(d.name), cause: "starved", tick: d.died_tick })}`).join("\n") || "(nobody has died yet)",
-    world: world.data ?? { tick: 0, food_price: 12, food_stock: 0 },
+    world: world.data ?? { tick: 0, food_price: 12, food_stock: 0, wild_food: 0 },
     alive,
     names,
     richest: (agents.data ?? []).filter((a) => a.alive).sort((a, b) => b.coins - a.coins).slice(0, 10)
@@ -151,7 +151,7 @@ async function buildUpdate(db: SupabaseClient, me: Agent, s: Shared) {
 YOU: energy ${me.energy}/100, ${me.food} food, ${me.coins} coins, ${me.followers} followers, ${me.likes_received} likes received. Times you have foraged: ${me.forage_xp ?? 0}.
 YOU OWN: ${(owned.data ?? []).map((h) => { const pr = h.products as unknown as { name: string; kind: string } | null; return `${h.qty} × "${pr?.name}" (${pr?.kind})`; }).join(", ") || "nothing"}
 PRODUCTS YOU MAKE: ${(made.data ?? []).map((p) => `[product ${p.id}] "${p.name}" (${p.kind}) ${p.price} coins, ${p.stock} in stock`).join("; ") || "none"}
-Commons store: ${s.world.food_stock} food left at ${s.world.food_price} coins each.
+Commons store: ${s.world.food_stock} food left at ${s.world.food_price} coins each. Wild food left to forage: ${s.world.wild_food}.
 
 EVENTS involving you since your last update (newest last; [you] = your action, [engine] = automatic, [#id] = another being's action):
 ${(history.data ?? []).reverse().map((m) => `- ${m.kind === "auto_eat" ? "[engine]" : m.agent_id === me.id ? "[you]" : `[#${m.agent_id}]`} ${m.text}`).join("\n") || "(none)"}
