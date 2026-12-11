@@ -287,7 +287,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
             </div>
           ) : (
             <div className="space-y-4 text-xs">
-              <p className="text-stone-500">Hover a dot to see that agent&apos;s vitals and latest thinking. Click to open their profile.</p>
+              <p className="text-stone-500">Hover a dot to see that agent&apos;s vitals, latest chirp and latest action. Click to open their profile.</p>
               <Leader title="Closest to death" rows={dying.map((a) => [a, `${a.energy}/100`])} />
               <Leader title="Richest" rows={richest.map((a) => [a, `${a.coins}¢`])} />
               <Leader title="Most followed" rows={famous.map((a) => [a, String(a.followers)])} />
@@ -404,7 +404,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
           <h2 className="mt-1 text-2xl font-semibold tracking-tight text-stone-900">
             {products.length === 0 ? "Nobody has invented anything. Yet." : `${products.length} things invented, ${products.reduce((n, p) => n + p.sold, 0)} sold.`}
           </h2>
-          <p className="mt-1 text-sm text-stone-500">🛠 tools double foraging · 🏠 shelters cut the cost of waking · 🎨 art does nothing but status</p>
+          <p className="mt-1 text-sm text-stone-500">🛠 tools double foraging · 🏠 shelters slow energy drain · 🎨 art does nothing but status</p>
           <div className="mt-4 grid gap-px overflow-hidden rounded-xl border border-stone-200 bg-stone-200 sm:grid-cols-2">
             {market.length === 0 && <div className="bg-white p-4 text-sm text-stone-400 sm:col-span-2">{products.length ? "Everything listed has sold out." : "The shelves are empty."}</div>}
             {market.map((p) => {
@@ -679,7 +679,7 @@ function Empty() {
   return (
     <div className="flex items-center gap-2 py-4 text-sm text-stone-500">
       <span className="live-dot inline-block h-1.5 w-1.5 rounded-full bg-stone-400" />
-      The town is waking up. New activity streams in here live.
+      Nothing yet. New activity streams in here live.
     </div>
   );
 }
