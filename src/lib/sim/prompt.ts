@@ -24,7 +24,7 @@ export const turnSchema = z.object({
         food: n,
       }),
     )
-    .max(3),
+    .max(5),
 });
 
 export type Turn = z.infer<typeof turnSchema>;
@@ -36,7 +36,7 @@ export const RULES = `How this world works (physics, not advice):
 - Coins come from: working a shift (+5), trades, gifts.
 - There is a public feed (post, reply, like, follow) and private DMs. Follower counts and likes are public.
 - You can offer trades to anyone (they may accept, reject or ignore you), or give things away.
-- You wake up only occasionally. Each time you may take up to 3 actions. Doing nothing is allowed.
+- You wake up only occasionally. Each time you may take up to 5 actions. Doing nothing is allowed.
 Actions (fill only the fields each needs, others null):
   post{text} reply{post_id,text} like{post_id} follow{to} dm{to,text}
   forage{} work{} eat{} buy_food{qty 1-3}
