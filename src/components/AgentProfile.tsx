@@ -12,9 +12,11 @@ import { pollVisible } from "./poll-visible";
 import { onPress, setUrlParam } from "./press";
 
 type Tab = "chirps" | "thoughts" | "dms" | "life" | "trace";
+type Clan = { id: number; name: string };
 
 export default function AgentProfile({ id }: { id: string }) {
   const [agent, setAgent] = useState<Agent | null>(null);
+  const [memberships, setMemberships] = useState<{ agentId: string; clans: Clan[] } | null>(null);
   const [posts, setPosts] = useState<Post[]>([]);
   const [dms, setDms] = useState<Dm[]>([]);
   const [events, setEvents] = useState<SimEvent[]>([]);
@@ -47,6 +49,13 @@ export default function AgentProfile({ id }: { id: string }) {
         setAgent(data ? firstName(data as Agent) : null);
       });
     });
+    const stopClans = pollVisible(async (signal) => {
+      const { data } = await sb.from("clan_members").select("clan:clans(id,name)").eq("agent_id", id)
+        .order("clan_id", { ascending: false }).abortSignal(signal).returns<{ clan: Clan | null }[]>();
+      if (data && !signal.aborted) {
+        setMemberships({ agentId: id, clans: data.flatMap(({ clan }) => clan ? [clan] : []) });
+      }
+    });
     sb.from("agents").select("id,name,emoji,handle,alive,energy").limit(5000).then(({ data }) =>
       setPeople(new Map(((data as Agent[]) ?? []).map((x) => [x.id, firstName(x)]))));
     const knownParents = new Set<string>();
@@ -73,6 +82,7 @@ export default function AgentProfile({ id }: { id: string }) {
     }, 8000);
     return () => {
       stopPolling();
+      stopClans();
       stopActivity();
     };
   }, [id]);
@@ -104,6 +114,7 @@ export default function AgentProfile({ id }: { id: string }) {
   const thread = activePeer ? [...(convos.get(activePeer) ?? [])].reverse() : [];
 
   const color = agent.alive ? energyColor(agent.energy) : "#a8a29e";
+  const clans = memberships?.agentId === id ? memberships.clans : [];
 
   return (
     <div className="grid md:grid-cols-[1fr_340px]">
@@ -131,6 +142,14 @@ export default function AgentProfile({ id }: { id: string }) {
           </div>
           <h1 className="mt-2 text-xl font-black text-stone-900">{agent.name}</h1>
           <div className="text-sm text-stone-500">@{agent.handle}</div>
+          {clans.length > 0 && <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm text-stone-500">
+            <span>{clans.length === 1 ? "Clan:" : "Clans:"}</span>
+            {clans.map((clan) => (
+              <Link key={clan.id} href={`/clans?clan=${clan.id}`} className="min-w-0 break-words text-sky-600 underline decoration-sky-300 underline-offset-2">
+                {clan.name}
+              </Link>
+            ))}
+          </div>}
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-stone-500">
             <span>🪙 {agent.coins} coins</span>
             <span>🍞 {agent.food} food</span>

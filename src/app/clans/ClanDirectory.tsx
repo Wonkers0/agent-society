@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { pollVisible } from "@/components/poll-visible";
 import { supabaseBrowser } from "@/lib/supabase-browser";
+import { includeLinkedClan } from "./clan-selection";
 
 type Clan = { id: number; name: string; founder_id: number | null };
 type Agent = { id: number; name: string };
@@ -71,27 +72,41 @@ function ClanDetails({ clan }: { clan: Clan }) {
   );
 }
 
-export default function ClanDirectory() {
+export default function ClanDirectory({ clanId }: { clanId: number | null }) {
   const [page, setPage] = useState(0);
   const [clans, setClans] = useState<Clan[] | null>(null);
-  const [selected, setSelected] = useState<number | null>(null);
+  const [selected, setSelected] = useState(clanId);
+  const [linkedId, setLinkedId] = useState(clanId);
+  const [linkedClan, setLinkedClan] = useState<Clan | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => pollVisible(async (signal) => {
-    const { data, error } = await supabaseBrowser().from("clans").select("id,name,founder_id").order("id", { ascending: false })
+    const sb = supabaseBrowser();
+    const { data, error } = await sb.from("clans").select("id,name,founder_id").order("id", { ascending: false })
       .range(page * pageSize, (page + 1) * pageSize).abortSignal(signal).returns<Clan[]>();
     if (signal.aborted) return;
-    setFailed(!!error);
-    if (data) setClans(data);
-  }), [page]);
+    if (!data) {
+      setFailed(!!error);
+      return;
+    }
+    const target = linkedId != null && !data.slice(0, pageSize).some((clan) => clan.id === linkedId)
+      ? await sb.from("clans").select("id,name,founder_id").eq("id", linkedId).abortSignal(signal).returns<Clan[]>()
+      : null;
+    if (signal.aborted) return;
+    setFailed(!!target?.error);
+    setClans(data);
+    if (!target?.error) setLinkedClan(target?.data?.[0] ?? null);
+  }), [page, linkedId]);
 
   function showPage(next: number) {
     setClans(null);
     setSelected(null);
+    setLinkedId(null);
+    setLinkedClan(null);
     setFailed(false);
     setPage(next);
   }
 
-  const visible = clans?.slice(0, pageSize);
+  const visible = clans && includeLinkedClan(clans.slice(0, pageSize), linkedClan);
   const active = visible?.find((clan) => clan.id === selected) ?? visible?.[0];
 
   return (
