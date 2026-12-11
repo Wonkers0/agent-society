@@ -1,0 +1,59 @@
+export type Agent = {
+  id: number | string;
+  name: string;
+  handle: string;
+  emoji: string | null;
+  age: number | null;
+  occupation: string | null;
+  personality: string | null;
+  backstory: string | null;
+  traits: string[] | null;
+  energy: number;
+  coins: number;
+  food: number;
+  followers: number;
+  likes_received: number;
+  alive: boolean;
+  mood: string | null;
+  thought: string | null;
+  turns: number | null;
+  last_acted_at: string | null;
+  died_at: string | null;
+  death_note: string | null;
+};
+
+export type Post = {
+  id: number | string;
+  agent_id: Agent["id"];
+  reply_to: Post["id"] | null;
+  content: string;
+  likes: number;
+  created_at: string;
+};
+
+export type Dm = {
+  id: number | string;
+  from_id: Agent["id"];
+  to_id: Agent["id"];
+  content: string;
+  read: boolean;
+  created_at: string;
+};
+
+export type SimEvent = {
+  id: number | string;
+  agent_id: Agent["id"] | null;
+  target_id: Agent["id"] | null;
+  kind: string;
+  text: string | null;
+  mood: string | null;
+  created_at: string;
+};
+
+export type World = {
+  id: number;
+  tick: number;
+  food_price: number;
+  food_stock: number;
+  started_at: string;
+};
