@@ -1,10 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { chartPoints, type Snapshot, type StatsData } from "./metrics";
+import { chartPoints, type ActivityPoint, type Snapshot, type StatsData } from "./metrics";
 
-type Metric = Exclude<keyof Snapshot, "captured_at">;
-type Series = { key: Metric; label?: string; color: string; dashed?: boolean };
+type Metric = Exclude<keyof Snapshot | keyof ActivityPoint, "captured_at">;
+type Series<Key extends Metric> = { key: Key; label?: string; color: string; dashed?: boolean };
+
+const foodDescription = {
+  legacy: "Food in the commons, with living agents, and in open sell orders.",
+  meals: "Whole meal equivalents held by living agents: prepared meals plus one equivalent per two ingredients.",
+  unknown: "Food supply recorded in snapshots for this run.",
+};
 
 const clock = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC", hour: "2-digit", minute: "2-digit", second: "2-digit",
@@ -52,6 +58,9 @@ export default function StatsDashboard({ initial }: { initial: StatsData | null 
     };
   }, [initial]);
 
+  const activity = stats?.activity ?? [];
+  const totals = activity[activity.length - 1];
+
   return (
     <main aria-label="Society statistics">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 bg-stone-50 px-6 py-3 font-mono text-xs text-stone-600 sm:px-8">
@@ -77,19 +86,41 @@ export default function StatsDashboard({ initial }: { initial: StatsData | null 
               { key: "top_10_share", label: "Top 10% share", color: "#a21caf" },
               { key: "gini", label: "Gini", color: "#0369a1", dashed: true },
             ]} ratio />
-          <Chart title="Food supply" description="Food in the commons, with living agents, and in open sell orders."
+          <Chart title="Food supply" description={foodDescription[stats.foodMode] ?? foodDescription.unknown}
             points={stats.points} series={[{ key: "food_supply", color: "#c2410c" }]} />
+          {totals && totals.hunts_succeeded + totals.hunts_failed > 0 && (
+            <Chart title="Hunt outcomes" description="Cumulative successful and failed hunts. Each completed hunt is counted once."
+              points={activity} series={[
+                { key: "hunts_succeeded", label: "Succeeded", color: "#047857" },
+                { key: "hunts_failed", label: "Failed", color: "#be123c", dashed: true },
+              ]} />
+          )}
+          {totals && totals.meals_cooked > 0 && (
+            <Chart title="Meals cooked" description="Cumulative meals cooked this run."
+              points={activity} series={[{ key: "meals_cooked", color: "#c2410c" }]} />
+          )}
+          {totals && totals.gifts + totals.trades > 0 && (
+            <Chart title="Exchanges" description="Cumulative gifts and settled named offers this run."
+              points={activity} series={[
+                { key: "gifts", label: "Gifts", color: "#a21caf" },
+                { key: "trades", label: "Settled offers", color: "#0369a1", dashed: true },
+              ]} />
+          )}
+          {totals && totals.ingredients_given > 0 && (
+            <Chart title="Ingredients given" description="Cumulative units of grain, fish, and fruit given to other agents."
+              points={activity} series={[{ key: "ingredients_given", color: "#a16207" }]} />
+          )}
         </div>
       )}
     </main>
   );
 }
 
-function Chart({ title, description, points, series, ratio }: {
+function Chart<Key extends Metric>({ title, description, points, series, ratio }: {
   title: string;
   description: string;
-  points: Snapshot[];
-  series: Series[];
+  points: ({ captured_at: string } & Record<Key, number>)[];
+  series: Series<Key>[];
   ratio?: boolean;
 }) {
   const first = points[0];
@@ -101,7 +132,7 @@ function Chart({ title, description, points, series, ratio }: {
   const magnitude = 10 ** Math.floor(Math.log10(Math.max(4, peak) / 4));
   const step = Math.ceil(Math.max(4, peak) / (4 * magnitude)) * magnitude;
   const max = ratio ? 1 : 4 * step;
-  const position = (point: Snapshot, key: Metric) => ({
+  const position = (point: (typeof points)[number], key: Key) => ({
     x: end === start ? (left + right) / 2 : left + (Date.parse(point.captured_at) - start) / (end - start) * (right - left),
     y: bottom - point[key] / max * (bottom - top),
   });
