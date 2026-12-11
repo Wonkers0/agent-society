@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
+import { INGREDIENTS, ingredientTransfer } from "@/components/economy-activity";
 import { firstName, type Agent, type Product, type World } from "@/components/types";
-import { INGREDIENTS, ingredientTransfer, summarizeHunts } from "./market";
+import { summarizeHunts } from "./market";
 import { busiestThread } from "./thread";
 
 export type TourAgent = Pick<Agent, "id" | "name" | "emoji" | "energy" | "alive" | "died_at" | "death_note">;
