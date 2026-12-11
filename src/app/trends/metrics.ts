@@ -1,3 +1,5 @@
+import type { WorldEvent } from "./world-events";
+
 export type Snapshot = {
   captured_at: string;
   agents_alive: number;
@@ -14,7 +16,7 @@ export type StatsCore = {
   foodMode: "legacy" | "meals" | "unknown";
 };
 
-export type StatsData = StatsCore & { activity: ActivityPoint[] };
+export type StatsData = StatsCore & { activity: ActivityPoint[]; events: WorldEvent[] };
 
 export type ActivityEvent = {
   kind: string;

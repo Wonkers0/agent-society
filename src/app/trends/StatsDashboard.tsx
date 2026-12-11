@@ -1,10 +1,13 @@
 "use client";
 
-import { Suspense, use, useEffect, useState } from "react";
+import { createContext, Suspense, use, useEffect, useState } from "react";
 import { chartPoints, type ActivityPoint, type Snapshot, type StatsCore, type StatsData } from "./metrics";
+import { visibleEventBands, type WorldEvent } from "./world-events";
 
 type Metric = Exclude<keyof Snapshot | keyof ActivityPoint, "captured_at">;
 type Series<Key extends Metric> = { key: Key; label?: string; color: string; dashed?: boolean };
+type EventSource = WorldEvent[] | Promise<WorldEvent[]>;
+const WorldEvents = createContext<EventSource>([]);
 
 const foodDescription = {
   legacy: "Food in the commons, with living agents, and in open sell orders.",
@@ -27,12 +30,13 @@ function withPoints(data: StatsCore) {
   return { ...data, points: chartPoints(data) };
 }
 
-export default function StatsDashboard({ initial, initialActivity }: {
+export default function StatsDashboard({ initial, initialActivity, initialEvents = [] }: {
   initial: StatsCore | null;
   initialActivity: Promise<ActivityPoint[]> | null;
+  initialEvents?: EventSource;
 }) {
   const [stats, setStats] = useState(() => initial && withPoints(initial));
-  const [activity, setActivity] = useState<ActivityPoint[] | null>(null);
+  const [details, setDetails] = useState<Pick<StatsData, "activity" | "events"> | null>(null);
   const [unavailable, setUnavailable] = useState(!initial);
 
   useEffect(() => {
@@ -43,10 +47,10 @@ export default function StatsDashboard({ initial, initialActivity }: {
       try {
         const response = await fetch("/trends/data", { signal: controller.signal, cache: "no-store" });
         if (!response.ok) throw new Error("Stats unavailable");
-        const { activity, ...next }: StatsData = await response.json();
+        const { activity, events, ...next }: StatsData = await response.json();
         if (!controller.signal.aborted) {
           setStats((previous) => ({ ...next, points: chartPoints(next, previous ?? undefined) }));
-          setActivity(activity);
+          setDetails({ activity, events });
           setUnavailable(false);
         }
       } catch {
@@ -78,22 +82,24 @@ export default function StatsDashboard({ initial, initialActivity }: {
         </p>
       </div>
       {stats && (
-        <div className="grid gap-px bg-stone-200 sm:grid-cols-2">
-          <Chart title="Agents alive" description="Living agents at each reading." points={stats.points}
-            series={[{ key: "agents_alive", color: "#047857" }]} />
-          <Chart title="Total coins" description="Coins held by living agents." points={stats.points}
-            series={[{ key: "total_coins", color: "#a16207" }]} />
-          <Chart title="Wealth gap" description="Coin inequality among living agents. A Gini of 0 means equal balances."
-            points={stats.points} series={[
-              { key: "top_10_share", label: "Top 10% share", color: "#a21caf" },
-              { key: "gini", label: "Gini", color: "#0369a1", dashed: true },
-            ]} ratio />
-          <Chart title="Food supply" description={foodDescription[stats.foodMode] ?? foodDescription.unknown}
-            points={stats.points} series={[{ key: "food_supply", color: "#c2410c" }]} />
-          <Suspense fallback={null}>
-            <ActivityCharts source={activity ?? initialActivity} />
-          </Suspense>
-        </div>
+        <WorldEvents.Provider value={details?.events ?? initialEvents}>
+          <div className="grid gap-px bg-stone-200 sm:grid-cols-2">
+            <Chart title="Agents alive" description="Living agents at each reading." points={stats.points}
+              series={[{ key: "agents_alive", color: "#047857" }]} />
+            <Chart title="Total coins" description="Coins held by living agents." points={stats.points}
+              series={[{ key: "total_coins", color: "#a16207" }]} />
+            <Chart title="Wealth gap" description="Coin inequality among living agents. A Gini of 0 means equal balances."
+              points={stats.points} series={[
+                { key: "top_10_share", label: "Top 10% share", color: "#a21caf" },
+                { key: "gini", label: "Gini", color: "#0369a1", dashed: true },
+              ]} ratio />
+            <Chart title="Food supply" description={foodDescription[stats.foodMode] ?? foodDescription.unknown}
+              points={stats.points} series={[{ key: "food_supply", color: "#c2410c" }]} />
+            <Suspense fallback={null}>
+              <ActivityCharts source={details?.activity ?? initialActivity} />
+            </Suspense>
+          </div>
+        </WorldEvents.Provider>
       )}
     </main>
   );
@@ -128,6 +134,39 @@ function ActivityCharts({ source }: { source: ActivityPoint[] | Promise<Activity
         <Chart title="Ingredients given" description="Cumulative units of grain, fish, and fruit given to other agents."
           points={activity} series={[{ key: "ingredients_given", color: "#a16207" }]} />
       )}
+    </>
+  );
+}
+
+function EventBands({ start, end, left, right, top, bottom }: {
+  start: number; end: number; left: number; right: number; top: number; bottom: number;
+}) {
+  const source = use(WorldEvents);
+  const events = Array.isArray(source) ? source : use(source);
+  const bands = visibleEventBands(events, start, end);
+  if (!bands.length) return null;
+  const xAt = (time: number) => left + (time - start) / (end - start) * (right - left);
+  const label = ({ title, startTick, endTick }: WorldEvent) => `${title} · ticks ${startTick}–${endTick}`;
+
+  return (
+    <>
+      <desc>{bands.map(label).join("; ")}</desc>
+      {bands.map((band) => {
+        const x = xAt(band.from);
+        const width = xAt(band.to) - x;
+        const labelX = Math.min(right - 5, Math.max(left + 5, x + width / 2));
+        const labelY = bottom - 5;
+        return (
+          <g key={band.id}>
+            <title>{label(band)}</title>
+            <rect x={x} y={top} width={width} height={bottom - top} className="fill-sky-200/50" />
+            <text x={labelX} y={labelY} transform={`rotate(-90 ${labelX} ${labelY})`}
+              dominantBaseline="central" className="fill-sky-950 stroke-[2px] stroke-white/80 font-mono text-[9px] [paint-order:stroke]">
+              {band.title}
+            </text>
+          </g>
+        );
+      })}
     </>
   );
 }
@@ -191,6 +230,9 @@ function Chart<Key extends Metric>({ title, description, points, series, ratio }
               </g>
             );
           })}
+          <Suspense fallback={null}>
+            <EventBands start={start} end={end} left={left} right={right} top={top} bottom={bottom} />
+          </Suspense>
           {series.map(({ key, label, color, dashed }) => {
             const coords = points.map((point) => position(point, key));
             const { x, y } = coords[coords.length - 1];

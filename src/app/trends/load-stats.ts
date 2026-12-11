@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { unstable_cache } from "next/cache";
 import { activityPoints, measure, snapshotLimit, type ActivityEvent, type Snapshot, type StatsCore } from "./metrics";
+import { worldEvent, type WorldEvent } from "./world-events";
 
 const columns = "captured_at,agents_alive,total_coins,top_10_share,gini,food_supply";
 
@@ -46,6 +47,26 @@ async function loadCurrent(db: SupabaseClient, signal: AbortSignal) {
   };
 }
 
+async function loadWorldEvents(runStartedAt: string) {
+  const db = client();
+  const signal = AbortSignal.timeout(4000);
+  const events: WorldEvent[] = [];
+  const pageSize = 1000;
+  let lastId = 0;
+  while (true) {
+    const { data, error } = await db.from("events").select("id,created_at,data")
+      .eq("kind", "world_event").gte("created_at", runStartedAt)
+      .gt("id", lastId).order("id").limit(pageSize).abortSignal(signal);
+    if (error) throw error;
+    for (const row of data) {
+      const event = worldEvent(row);
+      if (event) events.push(event);
+    }
+    if (data.length < pageSize) return events;
+    lastId = data[data.length - 1].id;
+  }
+}
+
 async function loadStats(): Promise<StatsCore> {
   const db = client();
   const signal = AbortSignal.timeout(8000);
@@ -81,3 +102,5 @@ export const loadActivityCached = unstable_cache(
   ["trends-activity", revision],
   { revalidate: 30 },
 );
+
+export const loadWorldEventsCached = unstable_cache(loadWorldEvents, ["trends-world-events", revision], { revalidate: 30 });
