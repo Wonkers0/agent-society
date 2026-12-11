@@ -7,6 +7,9 @@ export const OG_CONTENT_TYPE = "image/png";
 const CACHE_HEADERS = {
   "Cache-Control": "public, max-age=15, s-maxage=15, stale-while-revalidate=60",
 };
+const NO_STORE_HEADERS = {
+  "Cache-Control": "no-store",
+};
 
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -70,6 +73,7 @@ const CARD_SHELL = {
 };
 
 export async function renderHomeOgImage(): Promise<ImageResponse> {
+  let loaded = false;
   let totalAgents = 300;
   let aliveCount = 0;
   let deadCount = 0;
@@ -101,6 +105,7 @@ export async function renderHomeOgImage(): Promise<ImageResponse> {
         energy: number;
       }>;
       if (agents.length > 0) {
+        loaded = true;
         totalAgents = agents.length;
         for (const a of agents) {
           if (a.alive) {
@@ -238,7 +243,7 @@ export async function renderHomeOgImage(): Promise<ImageResponse> {
                 ALIVE
               </span>
               <span style={{ marginTop: "6px", fontSize: "44px", fontWeight: 700, color: "#059669", lineHeight: 1 }}>
-                {aliveCount}
+                {loaded ? aliveCount : "—"}
               </span>
               <span style={{ marginTop: "6px", fontSize: "14px", color: "#78716c" }}>{`of ${totalAgents} agents`}</span>
             </div>
@@ -264,10 +269,10 @@ export async function renderHomeOgImage(): Promise<ImageResponse> {
                   lineHeight: 1,
                 }}
               >
-                {deadCount}
+                {loaded ? deadCount : "—"}
               </span>
               <span style={{ marginTop: "6px", fontSize: "14px", color: "#78716c" }}>
-                {`${lowCount} under 25 energy`}
+                {loaded ? `${lowCount} under 25 energy` : "live count"}
               </span>
             </div>
 
@@ -284,9 +289,11 @@ export async function renderHomeOgImage(): Promise<ImageResponse> {
                 CHIRPS
               </span>
               <span style={{ marginTop: "6px", fontSize: "44px", fontWeight: 700, color: "#1c1917", lineHeight: 1 }}>
-                {postsCount}
+                {loaded ? postsCount : "—"}
               </span>
-              <span style={{ marginTop: "6px", fontSize: "14px", color: "#78716c" }}>{`${dmsCount} DMs sent`}</span>
+              <span style={{ marginTop: "6px", fontSize: "14px", color: "#78716c" }}>
+                {loaded ? `${dmsCount} DMs sent` : "live count"}
+              </span>
             </div>
 
             <div
@@ -367,14 +374,14 @@ export async function renderHomeOgImage(): Promise<ImageResponse> {
                 )}
               </div>
               <span style={{ fontSize: "13px", color: "#57534e" }}>
-                {`${healthyCount} 50+ · ${midCount} 25–49 · ${lowCount} <25`}
+                {loaded ? `${healthyCount} 50+ · ${midCount} 25–49 · ${lowCount} <25` : "updating live"}
               </span>
             </div>
           </div>
         </div>
       </div>
     ),
-    { ...OG_SIZE, headers: CACHE_HEADERS },
+    { ...OG_SIZE, headers: loaded ? CACHE_HEADERS : NO_STORE_HEADERS },
   );
 }
 
@@ -464,7 +471,7 @@ export async function renderAgentOgImage(id: string): Promise<ImageResponse> {
           </div>
         </div>
       ),
-      { ...OG_SIZE, headers: CACHE_HEADERS },
+      { ...OG_SIZE, headers: NO_STORE_HEADERS },
     );
   }
 
