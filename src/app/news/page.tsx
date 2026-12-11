@@ -44,7 +44,7 @@ function Refs({ refs }: { refs: Ref[] }) {
             {r.name}
           </Link>
         ) : (
-          <Link key={`p${r.id}`} href={`/agent/${r.authorId}`} className="rounded-full border border-stone-200 bg-white px-2.5 py-0.5 font-mono text-[11px] text-sky-700 hover:underline">
+          <Link key={`p${r.id}`} href={`/post/${r.id}`} className="rounded-full border border-stone-200 bg-white px-2.5 py-0.5 font-mono text-[11px] text-sky-700 hover:underline">
             post #{r.id}
           </Link>
         ),
