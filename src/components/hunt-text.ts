@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useReducer } from "react";
+import { useEffect, useReducer, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 
 type Hunt = { who: string; status: string; members: number; at: number };
@@ -52,16 +52,21 @@ export function huntLabel(h: Hunt) {
 
 // Rewrites "hunt 1865" in agent-written text as "Ronja's hunt (2 of 3 joined)".
 export function useHuntText() {
+  const [mounted, setMounted] = useState(false);
   const [, bump] = useReducer((x: number) => x + 1, 0);
   useEffect(() => {
     subs.add(bump);
+    setMounted(true);
     return () => {
       subs.delete(bump);
     };
   }, []);
-  return (text: string | null | undefined) =>
-    (text ?? "").replace(HUNT, (m, id: string) => {
+  return (text: string | null | undefined) => {
+    const original = text ?? "";
+    if (!mounted) return original;
+    return original.replace(HUNT, (m, id: string) => {
       const h = lookup(+id);
       return h ? huntLabel(h) : m;
     });
+  };
 }
