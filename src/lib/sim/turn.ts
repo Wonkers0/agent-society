@@ -32,11 +32,11 @@ function buildTools(db: SupabaseClient, agentId: number, secret: string, mind: {
   return tools;
 }
 
-async function think(system: string, prompt: string, tools: ToolSet) {
+async function think(system: string, prompt: string, tools: ToolSet, outOfActions: () => boolean) {
   const call = (model: string) =>
     generateText({
       model, system, prompt, tools,
-      stopWhen: isStepCount(8),
+      stopWhen: [isStepCount(8), outOfActions],
       providerOptions: { openai: { reasoningEffort: "none" } },
       abortSignal: AbortSignal.timeout(50000),
     });
@@ -178,7 +178,7 @@ export async function runTurn(db: SupabaseClient, me: Agent, s: Shared, secret: 
   let usage = { inputTokens: undefined as number | undefined, outputTokens: undefined as number | undefined };
   let error: string | null = null;
   try {
-    const r = await think(system, user, tools);
+    const r = await think(system, user, tools, () => mind.acted >= MAX_ACTIONS);
     model = r.model;
     steps = r.result.steps.flatMap((st) => st.toolResults.map((tr) => ({ tool: tr.toolName, args: tr.input, result: tr.output })));
     finalText = r.result.text || null;
