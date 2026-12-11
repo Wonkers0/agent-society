@@ -20,3 +20,8 @@ export function busiestThread(recent: Post[], known: Map<Post["id"], Post>) {
     b.root.likes - a.root.likes,
   )[0] ?? null;
 }
+
+export function summarizeThread(recent: Post[], known: Map<Post["id"], Post>) {
+  const thread = busiestThread(recent, known);
+  return thread && { root: thread.root, replyCount: thread.replies.length, replies: thread.replies.slice(0, 6) };
+}

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import StageTour from "./StageTour";
-import { loadTour } from "./data";
+import { loadTourTown } from "./data";
 
 export const dynamic = "force-dynamic";
 
@@ -10,5 +10,5 @@ export const metadata: Metadata = {
 };
 
 export default async function TourPage() {
-  return <StageTour data={await loadTour()} />;
+  return <StageTour initial={await loadTourTown().catch(() => null)} />;
 }

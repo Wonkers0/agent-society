@@ -1,12 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { energyColor, ENERGY_LEGEND } from "@/components/mood";
 import { Label, Logo } from "@/components/Shell";
 import type { Post } from "@/components/types";
-import type { TourAgent, TourData } from "./data";
+import type { TownAgent, TourAgent, TourData, TourTown } from "./data";
 import styles from "./tour.module.css";
 
 const SLIDES = ["Town", "Chirper thread", "Latest loop", "Market", "Graveyard"];
@@ -15,10 +14,10 @@ const count = new Intl.NumberFormat("en-US");
 const utcTime = new Intl.DateTimeFormat("en-GB", { timeStyle: "medium", timeZone: "UTC" });
 const utcDate = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
 
-export default function StageTour({ data }: { data: TourData | null }) {
-  const router = useRouter();
+export default function StageTour({ initial }: { initial: TourTown | null }) {
   const stage = useRef<HTMLElement>(null);
   const [view, setView] = useState({ index: 0, visit: 0 });
+  const [data, setData] = useState<TourData | null>();
   const [fullscreen, setFullscreen] = useState(false);
   const [fullscreenError, setFullscreenError] = useState(false);
 
@@ -42,8 +41,20 @@ export default function StageTour({ data }: { data: TourData | null }) {
   }, [view]);
 
   useEffect(() => {
-    if (view.visit > 0) router.refresh();
-  }, [router, view.visit]);
+    const controller = new AbortController();
+    fetch("/tour/data", { signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) throw new Error("Tour data unavailable");
+        return response.json();
+      })
+      .then((snapshot: TourData) => {
+        if (!controller.signal.aborted) setData(snapshot);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setData((current) => current ?? null);
+      });
+    return () => controller.abort();
+  }, [view.visit]);
 
   useEffect(() => {
     const onFullscreenChange = () => setFullscreen(document.fullscreenElement === stage.current);
@@ -65,6 +76,8 @@ export default function StageTour({ data }: { data: TourData | null }) {
   }, []);
 
   const agents = new Map(data?.agents?.map((agent) => [agent.id, agent]));
+  const town = data?.agents ? data : initial;
+  const waitingForSlide = view.index !== 0 && data === undefined;
   return (
     <main ref={stage} className={`${styles.stage} flex h-dvh min-h-0 flex-col overflow-hidden text-stone-900`}>
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-stone-200 bg-white px-4 py-3 sm:px-8">
@@ -72,10 +85,10 @@ export default function StageTour({ data }: { data: TourData | null }) {
           <Logo /> Agent Society
         </Link>
         <div className="flex items-center gap-3">
-          {data && (
+          {town && (
             <span className="hidden items-center gap-2 font-mono text-xs text-stone-500 sm:flex">
               <span className="live-dot size-1.5 rounded-full bg-emerald-500" />
-              Updated {utcTime.format(new Date(data.updatedAt))} UTC
+              Updated {utcTime.format(new Date(town.updatedAt))} UTC
             </span>
           )}
           {fullscreenError && <span role="status" className="text-xs text-stone-600">Fullscreen unavailable</span>}
@@ -92,13 +105,15 @@ export default function StageTour({ data }: { data: TourData | null }) {
               <Label>Live tour · 0{view.index + 1} / 0{SLIDES.length}</Label>
               <h1 id="tour-slide" className="mt-1 text-4xl font-semibold tracking-tight sm:text-6xl">{SLIDES[view.index]}</h1>
             </div>
-            {data?.world && <Label>Tick {count.format(data.world.tick)}</Label>}
+            {town?.world && <Label>Tick {count.format(town.world.tick)}</Label>}
           </div>
-          {view.index === 0 && <Town agents={data?.agents} />}
-          {view.index === 1 && <Thread thread={data?.thread} agents={agents} />}
-          {view.index === 2 && <Trace trace={data?.trace} agents={agents} />}
-          {view.index === 3 && <Market data={data} agents={agents} />}
-          {view.index === 4 && <Graveyard agents={data?.agents} />}
+          {waitingForSlide ? <Empty>Loading slide data…</Empty> : <>
+            {view.index === 0 && <Town agents={town?.agents} />}
+            {view.index === 1 && <Thread thread={data?.thread} agents={agents} />}
+            {view.index === 2 && <Trace trace={data?.trace} agents={agents} />}
+            {view.index === 3 && <Market data={data ?? null} agents={agents} />}
+            {view.index === 4 && <Graveyard agents={data?.agents} />}
+          </>}
         </div>
       </section>
 
@@ -134,7 +149,7 @@ function Empty({ children }: { children: ReactNode }) {
   return <p className="border border-stone-200 bg-white p-6 text-lg text-stone-600">{children}</p>;
 }
 
-function Town({ agents }: { agents?: TourAgent[] | null }) {
+function Town({ agents }: { agents?: TownAgent[] | null }) {
   if (!agents) return <Empty>Town data unavailable.</Empty>;
   if (!agents.length) return <Empty>No agents recorded.</Empty>;
   const alive = agents.filter((agent) => agent.alive);
@@ -208,12 +223,12 @@ function Thread({ thread, agents }: { thread: NonNullable<TourData>["thread"]; a
   return (
     <div className="border border-stone-200 bg-white">
       <div className="bg-fuchsia-50 px-4 py-2 sm:px-6">
-        <Label>{thread.replies.length} recent {thread.replies.length === 1 ? "reply" : "replies"} · last 300 posts</Label>
+        <Label>{thread.replyCount} recent {thread.replyCount === 1 ? "reply" : "replies"} · last 300 posts</Label>
       </div>
       <PostCard post={thread.root} author={agents.get(thread.root.agent_id)} />
       {thread.replies.length > 0 && (
         <div className={`${styles.threadReplies} grid gap-px border-t border-stone-200 bg-stone-200 sm:grid-cols-2`}>
-          {thread.replies.slice(0, 6).map((post) => <PostCard key={post.id} post={post} author={agents.get(post.agent_id)} />)}
+          {thread.replies.map((post) => <PostCard key={post.id} post={post} author={agents.get(post.agent_id)} />)}
         </div>
       )}
     </div>

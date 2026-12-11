@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { busiestThread } from "./thread.ts";
+import { busiestThread, summarizeThread } from "./thread.ts";
 
 const post = (id, reply_to = null, likes = 0) => ({
   id, reply_to, likes, created_at: new Date(id * 1000).toISOString(),
@@ -29,4 +29,13 @@ test("falls back to the newest post with no replies, and handles an empty feed",
   const recent = [post(2), post(1)];
   assert.deepEqual(busiestThread(recent, index(recent)), { root: recent[0], replies: [] });
   assert.equal(busiestThread([], new Map()), null);
+});
+
+test("sends only the displayed replies with the full reply count", () => {
+  const root = post(1);
+  const replies = Array.from({ length: 8 }, (_, i) => post(9 - i, root.id));
+  assert.deepEqual(summarizeThread(replies, index([root, ...replies])), {
+    root, replyCount: 8, replies: replies.slice(0, 6),
+  });
+  assert.equal(summarizeThread([], new Map()), null);
 });
