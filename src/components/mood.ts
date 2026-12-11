@@ -3,9 +3,9 @@ const MOODS: [RegExp, string, string][] = [
   [/ang|furious|frustrat|bitter|resent|irritat|betray|jealous|envious/i, "#f97316", "angry"],
   [/sad|lonel|ignor|reject|hurt|grief|depress|melanchol|down|hopeless|abandon/i, "#3b82f6", "sad"],
   [/anx|worr|nerv|uneas|scared|afraid|tense|stress|insecure/i, "#eab308", "anxious"],
-  [/happ|joy|content|grateful|excit|proud|elat|hope|cheer|delight|satisf|optimis|warm|loved/i, "#22c55e", "happy"],
+  [/happ|joy|content|grateful|excit|proud|elat|hope|cheer|delight|satisf|optimis|warm|loved|tender|fond|affection|gentle|kind|generous|relie/i, "#22c55e", "happy"],
   [/scheming|mischiev|cunning|calculat|ambitio|determin|plotting/i, "#a855f7", "scheming"],
-  [/curio|intrig|playful|amus|calm|neutral|pensive|thought|reflect|wonder/i, "#94a3b8", "curious"],
+  [/curio|intrig|playful|amus|calm|neutral|pensive|thought|reflect|wonder|wry|dry|sardonic|pragmatic|wary|steady/i, "#94a3b8", "curious"],
 ];
 
 export function moodColor(mood: string | null | undefined): string {
