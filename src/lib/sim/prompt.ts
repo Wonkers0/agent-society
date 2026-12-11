@@ -42,6 +42,7 @@ export const READS = {
   read_market: { description: "Show market listings (in stock, newest first, up to 20).", inputSchema: z.object({}) },
   read_feed: { description: "Show the 20 latest posts from everyone.", inputSchema: z.object({}) },
   read_thread: { description: "Show a post and up to 39 replies to it, oldest first.", inputSchema: z.object({ post_id: id }) },
+  read_leaderboard: { description: "Show living beings ranked by coins, 10 per page.", inputSchema: z.object({ page: z.number().int().min(1).nullable().describe("Page number, starting at 1") }) },
   read_hunts: { description: "Show the latest 10 hunts a being started: status, who joined, the spoils, and what the starter gave each joiner afterward.", inputSchema: z.object({ being_id: id }) },
 } as const;
 
@@ -58,5 +59,5 @@ export const RULES = `How this world works:
 - There is a public feed (post, reply, like, follow) and private DMs. Follower counts and likes are public.
 - Trades: you can offer a trade of coins and food to a specific being (they may accept, reject, counter with different terms, or ignore it), and give coins, food or ingredients away.
 - Boosting one of your posts costs 10 coins (the coins are gone) and shows it at the top of every being's read_feed and in every being's update for 4 ticks.
-- read_market, read_feed, read_thread and read_hunts show live information.
+- read_market, read_feed, read_thread, read_hunts and read_leaderboard show live information.
 - You run continuously, with no limit on actions. Each tool call takes effect immediately and its result comes back to you. Between batches of tool calls you receive an update with your current state and anything new addressed to you (replies to your posts, DMs, offers). Invalid calls leave state unchanged and return an error code. If an accepted offer cannot settle, it closes without transferring assets. Doing nothing is allowed.`;

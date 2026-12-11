@@ -32,6 +32,14 @@ export function buildTools(db: SupabaseClient, agentId: number, secret: string, 
     const { data } = await db.from("posts").select("id,agent_id,reply_to,content,likes").or(`id.eq.${post_id},reply_to.eq.${post_id}`).order("id").limit(40);
     return fmtPosts(data ?? [], names) || `no_such_post: ${post_id}`;
   } });
+  tools.read_leaderboard = tool({ ...READS.read_leaderboard, execute: async ({ page }: { page: number | null }) => {
+    const n = Math.max(1, page ?? 1), from = (n - 1) * 10;
+    const { data, count } = await db.from("agents").select("id,name,coins", { count: "exact" }).eq("alive", true)
+      .order("coins", { ascending: false }).order("id").range(from, from + 9);
+    const pages = Math.max(1, Math.ceil((count ?? 0) / 10));
+    if (!data?.length) return `no_such_page: ${n} (pages: ${pages})`;
+    return `RICHEST LIVING BEINGS, page ${n} of ${pages}:\n${data.map((a, i) => `${from + i + 1}. ${first(a.name)} (#${a.id}): ${a.coins} coins`).join("\n")}`;
+  } });
   tools.read_hunts = tool({ ...READS.read_hunts, execute: async ({ being_id }: { being_id: number }) => {
     const { data: hunts } = await db.from("hunts").select("id,opened_tick,status,created_at").eq("opener", being_id).order("id", { ascending: false }).limit(10);
     const who = `${names.get(being_id) ?? "?"} (#${being_id})`;
