@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { offerGoods } from "@/components/economy-activity";
 
 export type Ref = { kind: "agent"; id: number; name: string } | { kind: "post"; id: number; authorId: number; text: string };
 export type Fact = { id: string; section: "Deaths" | "Hunts" | "Kitchen" | "Trades" | "Refused" | "Prices" | "Threads"; text: string; refs: Ref[]; at: string; score: number };
@@ -11,9 +12,18 @@ const first = (n: string) => n.split(" ")[0];
 const clip = (s: string, n = 140) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 const pl = (n: number, w: string, many = `${w}s`) => `${n} ${n === 1 ? w : many}`;
 
-function side(coins: number, food: number) {
-  const parts = [coins ? pl(coins, "coin") : "", food ? `${food} food` : ""].filter(Boolean);
-  return parts.length ? parts.join(" + ") : "nothing";
+function acceptedText(from: string, to: string, of: Offer) {
+  const give = offerGoods(of.give_coins, of.give_food), want = offerGoods(of.want_coins, of.want_food);
+  if (give === "nothing") return `${from} asked ${to} for ${want}; ${to} accepted and gave it.`;
+  if (want === "nothing") return `${from} gave ${to} ${give} as a gift (offer accepted).`;
+  return `${from} gave ${to} ${give} for ${want} (offer accepted).`;
+}
+
+function rejectedText(from: string, to: string, of: Offer) {
+  const give = offerGoods(of.give_coins, of.give_food), want = offerGoods(of.want_coins, of.want_food);
+  if (give === "nothing") return `${to} refused ${from}'s request for ${want}.`;
+  if (want === "nothing") return `${to} refused ${from}'s gift of ${give}.`;
+  return `${to} rejected ${from}'s offer of ${give} for ${want}.`;
 }
 
 export async function loadFacts(windowMin = 90) {
@@ -46,7 +56,7 @@ export async function loadFacts(windowMin = 90) {
     const value = of.give_coins + of.want_coins + (of.give_food + of.want_food) * price;
     facts.push({
       id: `trade-${of.id}`, section: "Trades", at: of.created_at, score: value,
-      text: `${names.get(of.from_id) ?? "?"} gave ${side(of.give_coins, of.give_food)} to ${names.get(of.to_id) ?? "?"} for ${side(of.want_coins, of.want_food)} (offer accepted).`,
+      text: acceptedText(names.get(of.from_id) ?? "?", names.get(of.to_id) ?? "?", of),
       refs: [...agent(of.from_id), ...agent(of.to_id)],
     });
   }
@@ -58,21 +68,21 @@ export async function loadFacts(windowMin = 90) {
   for (const of of offers.filter((x) => x.status === "rejected" && x.give_coins + x.give_food + x.want_coins + x.want_food > 0).slice(0, 12)) {
     facts.push({
       id: `reject-${of.id}`, section: "Refused", at: of.created_at, score: 10 + of.give_coins + of.want_coins,
-      text: `${names.get(of.to_id) ?? "?"} rejected ${names.get(of.from_id) ?? "?"}'s offer of ${side(of.give_coins, of.give_food)} for ${side(of.want_coins, of.want_food)}.${of.note ? ` Note attached: "${clip(of.note, 120)}"` : ""}`,
+      text: `${rejectedText(names.get(of.from_id) ?? "?", names.get(of.to_id) ?? "?", of)}${of.note ? ` Note attached: "${clip(of.note, 120)}"` : ""}`,
       refs: [...agent(of.to_id), ...agent(of.from_id)],
     });
   }
 
   const closed = (st: string) => db.from("hunts").select("id", { count: "exact", head: true }).eq("status", st).gte("created_at", since);
   const [hr, hok, hfail] = await Promise.all([
-    db.from("hunts").select("id,status,created_at,hunt_members(agent_id)").eq("status", "succeeded").gte("created_at", since).order("id", { ascending: false }).limit(300),
+    db.from("hunts").select("id,opener,status,created_at,hunt_members(agent_id)").eq("status", "succeeded").gte("created_at", since).order("id", { ascending: false }).limit(300),
     closed("succeeded"),
     closed("failed"),
   ]);
-  const hunts = new Map<number, { ok: boolean; n: number; members: number[]; at: string }>();
-  for (const h of (hr.data ?? []) as { id: number; status: string; created_at: string; hunt_members: { agent_id: number }[] | null }[]) {
+  const hunts = new Map<number, { ok: boolean; n: number; opener: number; members: number[]; at: string }>();
+  for (const h of (hr.data ?? []) as { id: number; opener: number; status: string; created_at: string; hunt_members: { agent_id: number }[] | null }[]) {
     const members = (h.hunt_members ?? []).map((m) => m.agent_id);
-    hunts.set(h.id, { ok: h.status === "succeeded", n: members.length, members, at: h.created_at });
+    hunts.set(h.id, { ok: h.status === "succeeded", n: members.length, opener: h.opener, members, at: h.created_at });
   }
   const nOk = hok.count ?? 0, nFail = hfail.count ?? 0;
   if (nOk + nFail) {
@@ -82,12 +92,26 @@ export async function loadFacts(windowMin = 90) {
       text: `${pl(nOk + nFail, "hunt")} closed in the last ${windowMin} minutes: ${nOk} succeeded, ${nFail} failed for lack of 3 joiners.`,
       refs: [],
     });
-    for (const [id, h] of all.sort((x, y) => y[1].n - x[1].n).slice(0, 4))
+    const shown = all.slice(0, 12).sort((x, y) => y[1].n - x[1].n).slice(0, 4);
+    const sp = shown.length
+      ? await db.from("events").select("data").eq("kind", "hunt").in("data->>hunt_id", shown.map(([id]) => String(id))).not("data->>succeeded", "is", null).limit(400)
+      : { data: [] };
+    const spoils = new Map<number, Record<string, unknown>>();
+    for (const r of (sp.data ?? []) as { data: Record<string, unknown> }[]) spoils.set(Number(r.data.hunt_id), r.data);
+    for (const [id, h] of shown) {
+      const who = names.get(h.opener) ?? "?";
+      const d = spoils.get(id);
+      const partners = h.members.filter((m) => m !== h.opener);
+      const shared = new Set(events.filter((x) => x.kind === "gift" && x.agent_id === h.opener && x.target_id != null && partners.includes(x.target_id) && typeof x.data?.item === "string" && x.created_at >= h.at).map((x) => x.target_id));
+      const got = d && typeof d.starter === "number"
+        ? ` ${who} kept all spoils (${["grain", "fish", "fruit"].map((k) => `${Number(d[k] ?? 0)} ${k}`).join(", ")}) and ${shared.size ? `has since given ingredients to ${shared.size} of ${pl(partners.length, "partner")}` : `has given no ingredients to the ${pl(partners.length, "partner")}`}.`
+        : " Each member got their own ingredient.";
       facts.push({
         id: `hunt-${id}`, section: "Hunts", at: h.at, score: 50 + Math.min(h.n, 40),
-        text: h.ok ? `Hunt ${id} succeeded with ${h.n} beings; each got their own ingredient.` : `Hunt ${id} failed: only ${h.n} of the 3 beings needed joined.`,
-        refs: h.members.slice(0, 8).flatMap((x) => agent(x)),
+        text: `${who}'s hunt succeeded with ${h.n} beings.${got}`,
+        refs: [...agent(h.opener), ...partners.slice(0, 7).flatMap((x) => agent(x))],
       });
+    }
   }
 
   const cooks = events.filter((x) => x.kind === "cook");
