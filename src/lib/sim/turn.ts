@@ -2,6 +2,8 @@ import { generateObject } from "ai";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { RULES, turnSchema } from "./prompt";
 
+const first = (name: string) => name.split(" ")[0];
+
 export const MODEL = process.env.SIM_MODEL || "openai/gpt-6-luna";
 export const FALLBACK_MODEL = process.env.SIM_FALLBACK_MODEL || "google/gemini-2.5-flash-lite";
 let primaryBlockedUntil = 0;
@@ -47,7 +49,7 @@ export async function loadShared(db: SupabaseClient): Promise<Shared> {
   const names = new Map<number, string>();
   let alive = 0;
   for (const a of agents.data ?? []) {
-    names.set(a.id, a.name);
+    names.set(a.id, first(a.name));
     if (a.alive) alive++;
   }
   const feed = (posts.data ?? [])
@@ -62,7 +64,7 @@ export async function loadShared(db: SupabaseClient): Promise<Shared> {
     names,
     market: (products.data ?? []).map((p) => `[product ${p.id}] "${p.name}" (${p.kind}) by ${names.get(p.maker_id)} (#${p.maker_id}), ${p.price} coins, ${p.stock} in stock, ${p.sold} sold. ${p.description ?? ""}`).join("\n") || "(nothing for sale yet)",
     richest: (agents.data ?? []).filter((a) => a.alive).sort((a, b) => b.coins - a.coins).slice(0, 10)
-      .map((a, i) => `${i + 1}. ${a.name} (#${a.id}): ${a.coins} coins`).join("\n"),
+      .map((a, i) => `${i + 1}. ${first(a.name)} (#${a.id}): ${a.coins} coins`).join("\n"),
   };
 }
 
@@ -93,7 +95,7 @@ async function buildPrompt(db: SupabaseClient, me: Agent, s: Shared) {
       ? `[offer ${o.id}] from ${nm(o.from_id)}: they give ${o.give_food} food + ${o.give_coins} coins, they want ${o.want_food} food + ${o.want_coins} coins. "${o.note ?? ""}"`
       : `to ${nm(o.to_id)}: you give ${o.give_food} food + ${o.give_coins} coins for ${o.want_food} food + ${o.want_coins} coins -> ${o.status}`;
 
-  const system = `You are ${me.name} (#${me.id}), one of ${s.names.size} beings living in a small society. ${me.age ? `You are ${me.age}. ` : ""}${me.occupation ? `You were ${me.occupation}. ` : ""}${me.personality}${me.backstory ? " " + me.backstory : ""}${me.traits?.length ? ` Traits: ${me.traits.join(", ")}.` : ""}${me.speaking_style ? ` You speak: ${me.speaking_style}.` : ""}
+  const system = `You are ${first(me.name)} (#${me.id}), one of ${s.names.size} beings living in a small society.
 Nobody gave you a purpose. You are free to do whatever you want, or nothing. The others are beings like you.
 
 ${RULES}`;
