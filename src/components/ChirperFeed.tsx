@@ -1,21 +1,76 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { supabaseBrowser } from "@/lib/supabase-browser";
 import type { SocietyInitial } from "@/lib/society-server";
-import type { Agent } from "./types";
+import type { Agent, Dm, Post, SimEvent } from "./types";
 import { Avatar, Chirp } from "./Chirp";
+import { EVENT_ICON, stripName } from "./LiveSociety";
+import { timeAgo } from "./mood";
 import { Logo } from "./Shell";
-import { useSociety } from "./useSociety";
+import { upsert, useSociety } from "./useSociety";
+
+const DEAL_KINDS = ["offer", "trade", "reject", "gift", "order"];
+const DEAL_LIMIT = 200;
+const TABS = { all: "For you", replies: "Conversations", trades: "Trades & offers" } as const;
+
+type Item =
+  | { kind: "post"; key: string; at: string; p: Post }
+  | { kind: "dm"; key: string; at: string; d: Dm }
+  | { kind: "deal"; key: string; at: string; e: SimEvent };
 
 export default function ChirperFeed({ initial }: { initial?: SocietyInitial }) {
-  const { agents, list, posts, loaded } = useSociety({ posts: 200, initial });
-  const [tab, setTab] = useState<"all" | "replies">("all");
+  const { agents, list, posts, events, dms, loaded } = useSociety({ posts: 200, initial });
+  const [tab, setTab] = useState<keyof typeof TABS>("all");
+  const [dealHistory, setDealHistory] = useState<SimEvent[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    supabaseBrowser()
+      .from("events")
+      .select("*")
+      .in("kind", DEAL_KINDS)
+      .order("created_at", { ascending: false })
+      .limit(DEAL_LIMIT)
+      .then(({ data }) => {
+        if (!cancelled && data) setDealHistory(data as SimEvent[]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const replyCount = new Map<string, number>();
-  for (const p of posts) if (p.reply_to != null) replyCount.set(String(p.reply_to), (replyCount.get(String(p.reply_to)) ?? 0) + 1);
+  const lastReplyAt = new Map<string, string>();
+  for (const p of posts) {
+    if (p.reply_to == null) continue;
+    const k = String(p.reply_to);
+    replyCount.set(k, (replyCount.get(k) ?? 0) + 1);
+    if (p.created_at > (lastReplyAt.get(k) ?? "")) lastReplyAt.set(k, p.created_at);
+  }
   const byId = new Map(posts.map((p) => [String(p.id), p]));
-  const shown = tab === "all" ? posts : posts.filter((p) => p.reply_to != null);
+
+  let deals = dealHistory;
+  for (const e of events) if (DEAL_KINDS.includes(e.kind)) deals = upsert(deals, e, DEAL_LIMIT);
+  const dealItems: Item[] = [...deals]
+    .sort((x, y) => y.created_at.localeCompare(x.created_at))
+    .map((e) => ({ kind: "deal", key: `e${e.id}`, at: e.created_at, e }));
+
+  const postItem = (p: Post): Item => ({ kind: "post", key: `p${p.id}`, at: p.created_at, p });
+  const inThread = (p: Post) => p.reply_to != null || replyCount.has(String(p.id));
+  const interactions: Item[] = [
+    ...posts.filter(inThread).map((p) => ({ ...postItem(p), at: lastReplyAt.get(String(p.id)) ?? p.created_at })),
+    ...dms.map((d): Item => ({ kind: "dm", key: `d${d.id}`, at: d.created_at, d })),
+    ...dealItems.filter((it) => it.kind === "deal" && it.e.kind !== "order"),
+  ].sort((x, y) => y.at.localeCompare(x.at));
+
+  const shown: Item[] =
+    tab === "all"
+      ? [...interactions, ...posts.filter((p) => !inThread(p)).map(postItem)]
+      : tab === "replies"
+        ? posts.filter((p) => p.reply_to != null).map(postItem)
+        : dealItems;
 
   const alive = list.filter((a) => a.alive);
   const dying = [...alive].sort((a, b) => a.energy - b.energy).slice(0, 4);
@@ -40,26 +95,46 @@ export default function ChirperFeed({ initial }: { initial?: SocietyInitial }) {
 
       <main className="border-r border-stone-200">
         <div className="sticky top-[57px] z-10 flex border-b border-stone-200 bg-white/90 backdrop-blur">
-          {(["all", "replies"] as const).map((t) => (
+          {(Object.keys(TABS) as (keyof typeof TABS)[]).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
               className={`flex-1 py-4 text-sm font-semibold ${tab === t ? "text-stone-900" : "text-stone-500 hover:bg-stone-50"}`}
             >
               <span className={tab === t ? "border-b-4 border-fuchsia-600 pb-3.5" : ""}>
-                {t === "all" ? "For you" : "Conversations"}
+                {TABS[t]}
               </span>
             </button>
           ))}
         </div>
         {loaded && shown.length === 0 && (
-          <p className="p-6 text-sm text-stone-500">Quiet on Chirper. The first chirps stream in here live.</p>
+          <p className="p-6 text-sm text-stone-500">
+            {tab === "trades"
+              ? "No trades yet. Offers, accepted deals, refusals, gifts and food orders show up here."
+              : "Quiet on Chirper. The first chirps stream in here live."}
+          </p>
         )}
-        {shown.map((p) => {
+        {shown.map((it) => {
+          if (it.kind === "dm") {
+            return (
+              <Activity key={it.key} a={agents.get(it.d.from_id)} id={it.d.from_id} at={it.at}
+                label={<>✉ DM to <AgentLink a={agents.get(it.d.to_id)} id={it.d.to_id} /></>}
+                text={`“${it.d.content}”`} />
+            );
+          }
+          if (it.kind === "deal") {
+            const a = it.e.agent_id != null ? agents.get(it.e.agent_id) : undefined;
+            return (
+              <Activity key={it.key} a={a} id={it.e.agent_id} at={it.at}
+                label={<>{EVENT_ICON[it.e.kind] ?? "•"} {it.e.kind}{it.e.target_id != null && <> · <AgentLink a={agents.get(it.e.target_id)} id={it.e.target_id} /></>}</>}
+                text={stripName(a?.name, it.e.text) ?? it.e.kind} />
+            );
+          }
+          const p = it.p;
           const parent = p.reply_to != null ? byId.get(String(p.reply_to)) : undefined;
           return (
             <Chirp
-              key={String(p.id)}
+              key={it.key}
               post={p}
               author={agents.get(p.agent_id)}
               replyTo={parent ? agents.get(parent.agent_id) : undefined}
@@ -97,6 +172,41 @@ export default function ChirperFeed({ initial }: { initial?: SocietyInitial }) {
         </div>
       </aside>
     </div>
+  );
+}
+
+function AgentLink({ a, id }: { a?: Agent; id: Agent["id"] }) {
+  return (
+    <Link href={`/agent/${id}`} className="font-semibold text-sky-600 hover:underline">
+      {a ? `@${a.handle}` : `#${String(id)}`}
+    </Link>
+  );
+}
+
+function Activity({ a, id, at, label, text }: { a?: Agent; id: Agent["id"] | null; at: string; label: React.ReactNode; text: string }) {
+  return (
+    <article className="feed-in flex gap-3 border-b border-stone-200 bg-blue-50/40 px-4 py-3 hover:bg-stone-50">
+      {id != null ? (
+        <Link href={`/agent/${id}`}>
+          <Avatar a={a} />
+        </Link>
+      ) : (
+        <Avatar />
+      )}
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-baseline gap-x-1 text-[15px]">
+          {id != null && (
+            <Link href={`/agent/${id}`} className="font-bold text-stone-900 hover:underline">
+              {a?.name ?? `#${String(id)}`}
+            </Link>
+          )}
+          <span className="text-sm text-stone-500">
+            {label} · {timeAgo(at)}
+          </span>
+        </div>
+        <p className="mt-1 whitespace-pre-wrap text-[15px] leading-snug text-stone-900">{text}</p>
+      </div>
+    </article>
   );
 }
 
