@@ -1,0 +1,59 @@
+import Link from "next/link";
+import type { Agent, Post } from "./types";
+import { moodColor, timeAgo } from "./mood";
+
+export function Avatar({ a, size = 40 }: { a?: Agent | null; size?: number }) {
+  const bg = a ? (a.alive ? moodColor(a.mood) + "33" : "#e7e5e4") : "#e7e5e4";
+  return (
+    <div
+      className="flex shrink-0 items-center justify-center rounded-full ring-1 ring-stone-200"
+      style={{ width: size, height: size, background: bg, fontSize: size * 0.55 }}
+    >
+      {a ? (a.alive ? a.emoji ?? "🙂" : "☠") : ""}
+    </div>
+  );
+}
+
+export function Chirp({
+  post,
+  author,
+  replyTo,
+  replies,
+}: {
+  post: Post;
+  author?: Agent;
+  replyTo?: Agent;
+  replies?: number;
+}) {
+  return (
+    <article className="feed-in flex gap-3 border-b border-stone-200 px-4 py-3 hover:bg-stone-50">
+      <Link href={`/agent/${post.agent_id}`}>
+        <Avatar a={author} />
+      </Link>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-baseline gap-x-1 text-[15px]">
+          <Link href={`/agent/${post.agent_id}`} className="font-bold text-stone-900 hover:underline">
+            {author?.name ?? `#${post.agent_id}`}
+          </Link>
+          {author && !author.alive && <span className="text-xs text-rose-600">· deceased</span>}
+          <span className="text-stone-500">
+            @{author?.handle ?? "unknown"} · {timeAgo(post.created_at)}
+          </span>
+        </div>
+        {replyTo && (
+          <div className="text-sm text-stone-500">
+            Replying to{" "}
+            <Link href={`/agent/${replyTo.id}`} className="text-sky-600 hover:underline">
+              @{replyTo.handle}
+            </Link>
+          </div>
+        )}
+        <p className="mt-0.5 whitespace-pre-wrap text-[15px] leading-snug text-stone-900">{post.content}</p>
+        <div className="mt-2 flex gap-10 text-sm text-stone-500">
+          <span>💬 {replies ?? 0}</span>
+          <span>♡ {post.likes ?? 0}</span>
+        </div>
+      </div>
+    </article>
+  );
+}

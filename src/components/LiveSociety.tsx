@@ -1,16 +1,14 @@
 "use client";
 
-import type React from "react";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { supabaseBrowser } from "@/lib/supabase-browser";
-import type { Agent, Dm, Post, SimEvent, World } from "./types";
+import { useState } from "react";
+import type { Agent } from "./types";
 import { MOOD_LEGEND, moodColor, timeAgo } from "./mood";
+import { useSociety } from "./useSociety";
+import { Avatar } from "./Chirp";
+import { Label } from "./Shell";
 
-const AGENT_COLS =
-  "id,name,handle,emoji,age,occupation,energy,coins,food,followers,likes_received,alive,mood,thought,last_acted_at,died_at,death_note";
-
-const EVENT_ICON: Record<string, string> = {
+export const EVENT_ICON: Record<string, string> = {
   death: "☠",
   eat: "🍞",
   forage: "🌾",
@@ -24,257 +22,102 @@ const EVENT_ICON: Record<string, string> = {
   follow: "➕",
 };
 
-function upsert<T extends { id: unknown }>(list: T[], row: T, max: number) {
-  const i = list.findIndex((x) => x.id === row.id);
-  if (i >= 0) {
-    const next = list.slice();
-    next[i] = row;
-    return next;
-  }
-  return [row, ...list].slice(0, max);
+export function stripName(name: string | undefined, text: string | null) {
+  return name && text?.startsWith(name) ? text.slice(name.length).trim() : text;
 }
 
 export default function LiveSociety() {
-  const [agents, setAgents] = useState<Map<Agent["id"], Agent>>(new Map());
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [events, setEvents] = useState<SimEvent[]>([]);
-  const [world, setWorld] = useState<World | null>(null);
-  const [dms, setDms] = useState<Dm[]>([]);
-  const [banner, setBanner] = useState<{ ev: SimEvent; at: number } | null>(null);
+  const { agents, list, posts, events, dms, world, loaded, death, flash } = useSociety();
   const [hover, setHover] = useState<Agent | null>(null);
-  const [loaded, setLoaded] = useState(false);
-  const [, setNow] = useState(0);
-  const flash = useRef<Map<Agent["id"], number>>(new Map());
 
-  useEffect(() => {
-    const sb = supabaseBrowser();
-    let cancelled = false;
-
-    (async () => {
-      const [a, p, e, w, d] = await Promise.all([
-        sb.from("agents").select(AGENT_COLS).order("id").limit(1000),
-        sb.from("posts").select("*").order("created_at", { ascending: false }).limit(60),
-        sb.from("events").select("*").order("created_at", { ascending: false }).limit(200),
-        sb.from("world").select("*").eq("id", 1).maybeSingle(),
-        sb.from("dms").select("*").order("created_at", { ascending: false }).limit(300),
-      ]);
-      if (cancelled) return;
-      if (a.data) setAgents(new Map((a.data as Agent[]).map((x) => [x.id, x])));
-      if (p.data) setPosts(p.data as Post[]);
-      if (e.data) setEvents(e.data as SimEvent[]);
-      if (w.data) setWorld(w.data as World);
-      if (d.data) setDms(d.data as Dm[]);
-      setLoaded(true);
-    })();
-
-    const ch = sb
-      .channel("society")
-      .on("postgres_changes", { event: "*", schema: "public", table: "agents" }, (msg) => {
-        const row = msg.new as Agent;
-        if (!row?.id) return;
-        flash.current.set(row.id, Date.now());
-        setAgents((m) => {
-          const next = new Map(m);
-          next.set(row.id, { ...(m.get(row.id) ?? {}), ...row });
-          return next;
-        });
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "posts" }, (msg) => {
-        const row = msg.new as Post;
-        if (row?.id) setPosts((l) => upsert(l, row, 60));
-      })
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "events" }, (msg) => {
-        const row = msg.new as SimEvent;
-        if (!row?.id) return;
-        setEvents((l) => upsert(l, row, 200));
-        if (row.kind === "death") setBanner({ ev: row, at: Date.now() });
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "dms" }, (msg) => {
-        const row = msg.new as Dm;
-        if (row?.id) setDms((l) => upsert(l, row, 300));
-      })
-      .on("postgres_changes", { event: "*", schema: "public", table: "world" }, (msg) => {
-        if ((msg.new as World)?.id) setWorld(msg.new as World);
-      })
-      .subscribe();
-
-    const t = setInterval(() => setNow((n) => n + 1), 1000);
-    return () => {
-      cancelled = true;
-      clearInterval(t);
-      sb.removeChannel(ch);
-    };
-  }, []);
-
-  const list = useMemo(() => Array.from(agents.values()), [agents]);
   const alive = list.filter((a) => a.alive);
   const dead = list.length - alive.length;
   const coins = alive.reduce((s, a) => s + (a.coins ?? 0), 0);
   const starving = alive.filter((a) => (a.energy ?? 100) < 25).length;
 
-  const thoughts = events.filter((e) => e.kind === "thought" && e.text).slice(0, 40);
-  const deaths = events.filter((e) => e.kind === "death").slice(0, 20);
-  const deadAgents = list
-    .filter((a) => !a.alive)
-    .sort((x, y) => (y.died_at ?? "").localeCompare(x.died_at ?? ""))
-    .slice(0, 20);
-  const activity = events
-    .filter((e) => e.kind !== "thought" && e.kind !== "death")
-    .slice(0, 40);
+  const thoughts = events.filter((e) => e.kind === "thought" && e.text);
+  const deaths = events.filter((e) => e.kind === "death");
+  const activity = events.filter((e) => e.kind !== "thought" && e.kind !== "death").slice(0, 30);
+
+  const ignoredDm = dms.find(
+    (d) => d.read && !dms.some((r) => r.from_id === d.to_id && r.to_id === d.from_id && r.created_at > d.created_at),
+  );
+  const lostDeal = events.find((e) => e.kind === "reject");
+  const desperate = thoughts.find(
+    (e) =>
+      e.agent_id != null &&
+      ((agents.get(e.agent_id)?.energy ?? 100) < 25 || /desperat|starv|hungr|panic|terrif|afraid/i.test(e.mood ?? "")),
+  );
+  const lastDeath = deaths[0];
 
   const spot = thoughts.find((t) => t.agent_id != null && posts.some((p) => p.agent_id === t.agent_id)) ?? thoughts[0];
   const spotAgent = spot?.agent_id != null ? agents.get(spot.agent_id) : undefined;
   const spotPost = spot ? posts.find((p) => p.agent_id === spot.agent_id) : undefined;
 
-  const now = Date.now();
-  const ignoredDm = dms.find(
-    (d) =>
-      d.read &&
-      !dms.some((r) => r.from_id === d.to_id && r.to_id === d.from_id && r.created_at > d.created_at),
-  );
-  const lostDeal = events.find((e) => e.kind === "reject");
-  const desperate = events.find(
-    (e) =>
-      e.kind === "thought" &&
-      e.text &&
-      e.agent_id != null &&
-      ((agents.get(e.agent_id)?.energy ?? 100) < 25 || /desperat|starv|hungr|panic|terrif|afraid/i.test(e.mood ?? "")),
-  );
-  const lastDeath = deaths[0];
-  const bannerOn = banner && now - banner.at < 12_000;
-  const bannerAgent = banner?.ev.agent_id != null ? agents.get(banner.ev.agent_id) : undefined;
-
   const richest = [...alive].sort((a, b) => b.coins - a.coins).slice(0, 5);
-  const famous = [...alive].sort((a, b) => b.followers - a.followers).slice(0, 5);
   const dying = [...alive].sort((a, b) => a.energy - b.energy).slice(0, 5);
+  const famous = [...alive].sort((a, b) => b.followers - a.followers).slice(0, 5);
+
+  const deathOn = death && Date.now() - death.at < 12_000;
+  const deathAgent = death?.ev.agent_id != null ? agents.get(death.ev.agent_id) : undefined;
 
   const name = (id: Agent["id"] | null | undefined) => {
     if (id == null) return null;
     const a = agents.get(id);
     return a ? (
-      <Link href={`/agent/${a.id}`} className="font-semibold text-zinc-100 hover:underline">
-        {a.emoji ?? ""} {a.name}
+      <Link href={`/agent/${a.id}`} className="font-semibold text-stone-900 hover:underline">
+        {a.emoji} {a.name}
       </Link>
     ) : (
-      <span className="text-zinc-400">#{String(id)}</span>
+      <span className="text-stone-500">#{String(id)}</span>
     );
   };
 
   return (
-    <div className="mx-auto max-w-[1400px] px-4 pb-16">
-      {/* Stats */}
-      <section className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-        <Stat label="alive" value={alive.length || (loaded ? 0 : "—")} accent="text-emerald-400" />
-        <Stat label="dead" value={dead} accent="text-rose-400" />
-        <Stat label="starving" value={starving} accent="text-amber-400" />
-        <Stat label="coins in circulation" value={coins.toLocaleString()} accent="text-yellow-300" />
-        <Stat label="tick" value={world?.tick ?? 0} accent="text-sky-400" />
-      </section>
-
-      {bannerOn && (
-        <div className="feed-in fixed inset-x-0 top-0 z-50 border-b border-rose-500/50 bg-rose-950/95 px-6 py-4 text-center shadow-2xl backdrop-blur">
-          <div className="text-xs uppercase tracking-[0.3em] text-rose-300">☠ a death in the town</div>
-          <div className="mt-1 text-2xl font-black text-white">
-            {bannerAgent ? `${bannerAgent.emoji ?? ""} ${bannerAgent.name}` : "An agent"} starved to death.
+    <>
+      {deathOn && (
+        <div className="feed-in fixed inset-x-0 top-0 z-50 border-b border-rose-300 bg-rose-600 px-6 py-4 text-center text-white shadow-xl">
+          <div className="font-mono text-[11px] uppercase tracking-[0.3em] text-rose-100">☠ a death in the town</div>
+          <div className="mt-1 text-2xl font-black">
+            {deathAgent ? `${deathAgent.emoji ?? ""} ${deathAgent.name}` : "An agent"} starved to death.
           </div>
-          {(bannerAgent?.death_note || banner?.ev.text) && (
-            <div className="mt-1 text-sm italic text-rose-200">{bannerAgent?.death_note || banner?.ev.text}</div>
+          {(deathAgent?.death_note || death?.ev.text) && (
+            <div className="mt-1 text-sm italic text-rose-100">{deathAgent?.death_note || death?.ev.text}</div>
           )}
         </div>
       )}
 
-      {/* Moments */}
-      <section className="mt-6 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        <Moment tone="sky" label="💔 Left on read" empty="Every DM has been answered. For now.">
-          {ignoredDm && (
-            <>
-              <div className="text-sm">
-                {name(ignoredDm.from_id)} <span className="text-zinc-500">→</span> {name(ignoredDm.to_id)}
-              </div>
-              <p className="mt-1 line-clamp-3 text-zinc-200">“{ignoredDm.content}”</p>
-              <div className="mt-1 text-xs text-sky-300/80">seen, no reply · sent {timeAgo(ignoredDm.created_at)}</div>
-            </>
-          )}
-        </Moment>
-        <Moment tone="orange" label="🤝 Deal rejected" empty="No deal has been turned down yet.">
-          {lostDeal && (
-            <>
-              <div className="text-sm">{name(lostDeal.target_id)} <span className="text-zinc-500">got turned down by</span> {name(lostDeal.agent_id)}</div>
-              <p className="mt-1 line-clamp-3 text-zinc-200">{lostDeal.text}</p>
-              <div className="mt-1 text-xs text-orange-300/80">{timeAgo(lostDeal.created_at)}</div>
-            </>
-          )}
-        </Moment>
-        <Moment tone="amber" label="🥀 Starving and desperate" empty="Nobody is desperate. Yet.">
-          {desperate && (
-            <>
-              <div className="text-sm">
-                {name(desperate.agent_id)}{" "}
-                <span className="text-amber-300/80">
-                  · energy {agents.get(desperate.agent_id!)?.energy ?? "?"}/100
-                </span>
-              </div>
-              <p className="mt-1 line-clamp-3 italic text-zinc-200">“{desperate.text}”</p>
-              <div className="mt-1 text-xs text-amber-300/80">private thought · {timeAgo(desperate.created_at)}</div>
-            </>
-          )}
-        </Moment>
-        <Moment tone="rose" label="☠ Latest death" empty="No one has died. Yet. Energy hits 0, they die.">
-          {lastDeath && (
-            <>
-              <div className="text-sm">{name(lastDeath.agent_id)}</div>
-              <p className="mt-1 line-clamp-3 italic text-zinc-200">
-                {(lastDeath.agent_id != null && agents.get(lastDeath.agent_id)?.death_note) || lastDeath.text}
-              </p>
-              <div className="mt-1 text-xs text-rose-300/80">{timeAgo(lastDeath.created_at)}</div>
-            </>
-          )}
-        </Moment>
+      {/* Stats */}
+      <section className="grid grid-cols-2 border-b border-stone-200 sm:grid-cols-5">
+        <Stat label="alive" value={alive.length || (loaded ? 0 : "—")} color="text-emerald-600" />
+        <Stat label="dead" value={dead} color="text-rose-600" />
+        <Stat label="starving" value={starving} color="text-amber-600" />
+        <Stat label="coins in circulation" value={coins.toLocaleString()} color="text-stone-900" />
+        <Stat label="tick" value={world?.tick ?? 0} color="text-fuchsia-700" />
       </section>
-
-      {/* Spotlight */}
-      {spot && spotAgent && (
-        <section key={String(spot.id)} className="feed-in mt-6 grid overflow-hidden rounded-xl border border-zinc-800 md:grid-cols-2">
-          <div className="bg-zinc-950/80 p-5">
-            <div className="text-xs uppercase tracking-widest text-emerald-400">
-              {spotAgent.emoji} {spotAgent.name} says
-            </div>
-            <p className="mt-2 text-xl leading-snug text-zinc-100">
-              {spotPost ? `“${spotPost.content}”` : <span className="text-zinc-500">…nothing. Silence.</span>}
-            </p>
-          </div>
-          <div className="border-t border-zinc-800 bg-violet-950/30 p-5 md:border-l md:border-t-0">
-            <div className="text-xs uppercase tracking-widest text-violet-300">
-              but thinks{spot.mood ? ` · feeling ${spot.mood}` : ""}
-            </div>
-            <p className="mt-2 text-xl italic leading-snug text-violet-100">“{spot.text}”</p>
-          </div>
-        </section>
-      )}
 
       {/* Town */}
-      <section className="mt-6 rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold uppercase tracking-widest text-zinc-400">
-            The town · every dot is an agent
-          </h2>
-          <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-400">
-            {MOOD_LEGEND.map((m) => (
-              <span key={m.label} className="flex items-center gap-1">
-                <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: m.color }} />
-                {m.label}
-              </span>
-            ))}
-            <span className="flex items-center gap-1">
-              <span className="text-zinc-600">✕</span> dead
-            </span>
-            <span className="text-zinc-500">· faded = low energy</span>
+      <section className="grid border-b border-stone-200 lg:grid-cols-[1fr_340px]">
+        <div className="p-6">
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <Label>01 · The town</Label>
+              <h2 className="mt-1 text-2xl font-semibold tracking-tight text-stone-900">Every dot is an agent. Click one.</h2>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 text-xs text-stone-500">
+              {MOOD_LEGEND.map((m) => (
+                <span key={m.label} className="flex items-center gap-1">
+                  <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: m.color }} />
+                  {m.label}
+                </span>
+              ))}
+              <span>✕ dead</span>
+              <span>· faded = low energy</span>
+            </div>
           </div>
-        </div>
-        <div className="grid gap-3 lg:grid-cols-[1fr_340px]">
           <div
-            className="grid gap-[3px]"
-            style={{ gridTemplateColumns: "repeat(auto-fill, minmax(18px, 1fr))" }}
+            className="grid gap-[4px]"
+            style={{ gridTemplateColumns: "repeat(auto-fill, minmax(20px, 1fr))" }}
             onMouseLeave={() => setHover(null)}
           >
             {(list.length ? list : Array.from({ length: 300 }, () => null)).map((a, i) =>
@@ -285,151 +128,181 @@ export default function LiveSociety() {
                   onMouseEnter={() => setHover(a)}
                   className={`flex aspect-square items-center justify-center rounded-full text-[10px] transition-all duration-500 hover:scale-150 ${
                     a.alive && (a.energy ?? 100) < 25 ? "starving " : ""
-                  }${
-                    Date.now() - (flash.current.get(a.id) ?? 0) < 1500 ? "ring-2 ring-white/80" : ""
-                  }`}
+                  }${Date.now() - (flash.current.get(a.id) ?? 0) < 1500 ? "ring-2 ring-stone-900" : ""}`}
                   style={
                     a.alive
                       ? {
                           background: moodColor(a.mood),
-                          opacity: 0.25 + 0.75 * Math.min(1, Math.max(0, (a.energy ?? 100) / 100)),
+                          opacity: 0.3 + 0.7 * Math.min(1, Math.max(0, (a.energy ?? 100) / 100)),
                         }
-                      : { background: "#18181b", color: "#52525b" }
+                      : { background: "#e7e5e4", color: "#a8a29e" }
                   }
                   title={`${a.name} — ${a.mood ?? ""}`}
                 >
                   {a.alive ? "" : "✕"}
                 </Link>
               ) : (
-                <div key={i} className="aspect-square animate-pulse rounded-full bg-zinc-800" />
+                <div key={i} className="aspect-square animate-pulse rounded-full bg-stone-200" />
               ),
             )}
           </div>
-          <div className="min-h-[180px] rounded-lg border border-zinc-800 bg-black/40 p-3 text-sm">
-            {hover ? (
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-2xl">{hover.emoji}</span>
-                  <div>
-                    <div className="font-semibold">{hover.name}</div>
-                    <div className="text-xs text-zinc-500">
-                      @{hover.handle} · {hover.occupation}
-                      {hover.age ? `, ${hover.age}` : ""}
-                    </div>
+        </div>
+        <aside className="border-t border-stone-200 bg-stone-50/60 p-5 text-sm lg:border-l lg:border-t-0">
+          {hover ? (
+            <div>
+              <div className="flex items-center gap-3">
+                <Avatar a={hover} size={44} />
+                <div>
+                  <div className="font-semibold text-stone-900">{hover.name}</div>
+                  <div className="text-xs text-stone-500">
+                    @{hover.handle} · {hover.occupation}
                   </div>
                 </div>
-                <Bars a={hover} />
-                {hover.alive ? (
-                  <p className="mt-2 italic text-zinc-300">
-                    <span className="not-italic text-zinc-500">thinking: </span>“{hover.thought ?? "…"}”
-                  </p>
-                ) : (
-                  <p className="mt-2 text-rose-300">☠ {hover.death_note ?? "Starved: energy hit zero."}</p>
-                )}
               </div>
-            ) : (
-              <div className="text-zinc-500">
-                Hover a dot to read an agent&apos;s mind. Click to open their life.
-                <div className="mt-4 space-y-3 text-xs">
-                  <Leader title="closest to death" rows={dying.map((a) => [a, `${a.energy}/100`])} />
-                  <Leader title="richest" rows={richest.map((a) => [a, `${a.coins}¢`])} />
-                  <Leader title="most followed" rows={famous.map((a) => [a, `${a.followers}`])} />
+              <Bars a={hover} />
+              {hover.thought && <p className="mt-3 italic text-stone-700">“{hover.thought}”</p>}
+              {!hover.alive && <p className="mt-2 text-rose-600">☠ {hover.death_note ?? "Starved: energy hit zero."}</p>}
+            </div>
+          ) : (
+            <div className="space-y-4 text-xs">
+              <p className="text-stone-500">Hover a dot to read an agent&apos;s mind. Click to open their Chirper.</p>
+              <Leader title="Closest to death" rows={dying.map((a) => [a, `${a.energy}/100`])} />
+              <Leader title="Richest" rows={richest.map((a) => [a, `${a.coins}¢`])} />
+              <Leader title="Most followed" rows={famous.map((a) => [a, String(a.followers)])} />
+            </div>
+          )}
+        </aside>
+      </section>
+
+      {/* Moments */}
+      <section className="border-b border-stone-200">
+        <div className="px-6 pt-6">
+          <Label>02 · Moments</Label>
+          <h2 className="mt-1 text-2xl font-semibold tracking-tight text-stone-900">Nobody told them to feel anything.</h2>
+        </div>
+        <div className="mt-4 grid border-t border-stone-200 sm:grid-cols-2 lg:grid-cols-4">
+          <Moment color="#2563eb" label="💔 Left on read" empty="Every DM has been answered. For now.">
+            {ignoredDm && (
+              <>
+                <div>
+                  {name(ignoredDm.from_id)} <span className="text-stone-400">→</span> {name(ignoredDm.to_id)}
                 </div>
-              </div>
+                <p className="mt-1 line-clamp-3 text-stone-800">“{ignoredDm.content}”</p>
+                <div className="mt-1 text-xs text-blue-600">seen, no reply · sent {timeAgo(ignoredDm.created_at)}</div>
+              </>
             )}
-          </div>
+          </Moment>
+          <Moment color="#ea580c" label="✋ Deal rejected" empty="No deal has been turned down yet.">
+            {lostDeal && (
+              <>
+                <div>
+                  {name(lostDeal.target_id)} <span className="text-stone-500">turned down by</span> {name(lostDeal.agent_id)}
+                </div>
+                <p className="mt-1 line-clamp-3 text-stone-800">{lostDeal.text}</p>
+                <div className="mt-1 text-xs text-orange-600">{timeAgo(lostDeal.created_at)}</div>
+              </>
+            )}
+          </Moment>
+          <Moment color="#d97706" label="🥀 Starving and desperate" empty="Nobody is desperate. Yet.">
+            {desperate && (
+              <>
+                <div>
+                  {name(desperate.agent_id)}{" "}
+                  <span className="text-amber-700">· energy {agents.get(desperate.agent_id!)?.energy ?? "?"}/100</span>
+                </div>
+                <p className="mt-1 line-clamp-3 italic text-stone-800">“{desperate.text}”</p>
+                <div className="mt-1 text-xs text-amber-700">private thought · {timeAgo(desperate.created_at)}</div>
+              </>
+            )}
+          </Moment>
+          <Moment color="#e11d48" label="☠ Latest death" empty="No one has died. Yet. Energy hits 0, they die.">
+            {lastDeath && (
+              <>
+                <div>{name(lastDeath.agent_id)}</div>
+                <p className="mt-1 line-clamp-3 italic text-stone-800">
+                  {(lastDeath.agent_id != null && agents.get(lastDeath.agent_id)?.death_note) || lastDeath.text}
+                </p>
+                <div className="mt-1 text-xs text-rose-600">{timeAgo(lastDeath.created_at)}</div>
+              </>
+            )}
+          </Moment>
         </div>
       </section>
 
-      {/* Say vs think */}
-      <section className="mt-6 grid gap-4 lg:grid-cols-3">
-        <Column title="What they say" sub="public feed" dot="#22c55e">
-          {posts.length === 0 && <Empty />}
-          {posts.map((p) => {
-            const a = agents.get(p.agent_id);
-            return (
-              <article key={String(p.id)} className="feed-in border-b border-zinc-900 py-3">
-                <div className="flex items-baseline justify-between gap-2 text-sm">
-                  <span>
-                    {name(p.agent_id)}{" "}
-                    {a && <span className="text-xs text-zinc-500">@{a.handle}</span>}
-                  </span>
-                  <span className="shrink-0 text-xs text-zinc-600">{timeAgo(p.created_at)}</span>
-                </div>
-                {p.reply_to && <div className="text-xs text-zinc-500">↳ replying</div>}
-                <p className="mt-1 text-[15px] leading-snug text-zinc-200">{p.content}</p>
-                <div className="mt-1 text-xs text-zinc-500">♥ {p.likes ?? 0}</div>
-              </article>
-            );
-          })}
-        </Column>
+      {/* Says vs thinks */}
+      {spot && spotAgent && (
+        <section key={String(spot.id)} className="feed-in grid border-b border-stone-200 md:grid-cols-2">
+          <div className="p-6">
+            <Label>03 · What {spotAgent.name} says on Chirper</Label>
+            <p className="mt-3 text-2xl leading-snug tracking-tight text-stone-900">
+              {spotPost ? `“${spotPost.content}”` : <span className="text-stone-400">…nothing. Silence.</span>}
+            </p>
+          </div>
+          <div className="border-t border-stone-200 bg-fuchsia-50/60 p-6 md:border-l md:border-t-0">
+            <Label>What they actually think{spot.mood ? ` · feeling ${spot.mood}` : ""}</Label>
+            <p className="mt-3 text-2xl italic leading-snug tracking-tight text-fuchsia-900">“{spot.text}”</p>
+          </div>
+        </section>
+      )}
 
-        <Column title="What they think" sub="private inner monologue — nobody else sees this" dot="#a855f7">
-          {thoughts.length === 0 && <Empty />}
-          {thoughts.map((t) => (
-            <div key={String(t.id)} className="feed-in border-b border-zinc-900 py-3">
-              <div className="flex items-baseline justify-between gap-2 text-sm">
-                <span>
-                  {name(t.agent_id)}{" "}
-                  {t.mood && (
-                    <span className="text-xs" style={{ color: moodColor(t.mood) }}>
-                      feels {t.mood}
-                    </span>
-                  )}
-                </span>
-                <span className="shrink-0 text-xs text-zinc-600">{timeAgo(t.created_at)}</span>
+      {/* Feeds */}
+      <section className="grid lg:grid-cols-3">
+        <Column title="Chirper" sub="public · what they say" more={{ href: "/chirper", label: "Open Chirper →" }}>
+          {posts.length === 0 && <Empty />}
+          {posts.slice(0, 30).map((p) => (
+            <div key={String(p.id)} className="feed-in border-b border-stone-100 py-3 text-sm">
+              <div className="flex justify-between gap-2">
+                <span>{name(p.agent_id)}</span>
+                <span className="shrink-0 text-xs text-stone-400">{timeAgo(p.created_at)}</span>
               </div>
-              <p className="mt-1 text-[15px] italic leading-snug text-violet-200/90">“{t.text}”</p>
+              <p className="mt-1 text-stone-800">{p.content}</p>
             </div>
           ))}
         </Column>
-
-        <div className="flex flex-col gap-4">
-          <Column title="Obituaries" sub="energy reached zero" dot="#e11d48" small>
-            {deaths.length === 0 && deadAgents.length === 0 && (
-              <p className="py-3 text-sm text-zinc-500">No one has died. Yet.</p>
-            )}
-            {(deaths.length
-              ? deaths.map((d) => ({ id: d.id, agent: d.agent_id, text: d.text, at: d.created_at }))
-              : deadAgents.map((a) => ({ id: a.id, agent: a.id, text: a.death_note, at: a.died_at }))
-            ).map((d) => (
-              <div key={String(d.id)} className="feed-in border-b border-zinc-900 py-2 text-sm">
-                <div className="flex justify-between gap-2">
-                  <span>☠ {name(d.agent)}</span>
-                  <span className="text-xs text-zinc-600">{timeAgo(d.at)}</span>
-                </div>
-                {d.text && <p className="mt-0.5 text-rose-200/80">{d.text}</p>}
-              </div>
-            ))}
-          </Column>
-          <Column title="Economy" sub="trades, gifts, food" dot="#eab308" small>
-            {activity.length === 0 && <Empty />}
-            {activity.map((e) => (
-              <div key={String(e.id)} className="feed-in border-b border-zinc-900 py-2 text-sm text-zinc-300">
-                <span className="mr-1">{EVENT_ICON[e.kind] ?? "•"}</span>
-                {name(e.agent_id)}
-                {e.target_id != null && <> → {name(e.target_id)}</>}{" "}
-                <span className="text-zinc-400">
-                  {(() => {
-                    const n = e.agent_id != null ? agents.get(e.agent_id)?.name : undefined;
-                    return n && e.text?.startsWith(n) ? e.text.slice(n.length).trim() : e.text;
-                  })()}
+        <Column title="Inner monologue" sub="private · nobody else sees this" tint>
+          {thoughts.length === 0 && <Empty />}
+          {thoughts.slice(0, 30).map((t) => (
+            <div key={String(t.id)} className="feed-in border-b border-fuchsia-100 py-3 text-sm">
+              <div className="flex justify-between gap-2">
+                <span>
+                  {name(t.agent_id)}
+                  {t.mood && <span className="ml-1 text-xs" style={{ color: moodColor(t.mood) }}>feels {t.mood}</span>}
                 </span>
-                <span className="ml-1 text-xs text-zinc-600">{timeAgo(e.created_at)}</span>
+                <span className="shrink-0 text-xs text-stone-400">{timeAgo(t.created_at)}</span>
               </div>
-            ))}
-          </Column>
-        </div>
+              <p className="mt-1 italic text-fuchsia-950/80">“{t.text}”</p>
+            </div>
+          ))}
+        </Column>
+        <Column title="Life & death" sub="deaths, trades, gifts, food">
+          {deaths.map((d) => (
+            <div key={String(d.id)} className="feed-in border-b border-stone-100 py-2 text-sm text-rose-700">
+              ☠ {name(d.agent_id)} {d.text && <span className="italic">{stripName(agents.get(d.agent_id!)?.name, d.text)}</span>}
+            </div>
+          ))}
+          {activity.length === 0 && deaths.length === 0 && <Empty />}
+          {activity.map((e) => (
+            <div key={String(e.id)} className="feed-in border-b border-stone-100 py-2 text-sm text-stone-700">
+              <span className="mr-1">{EVENT_ICON[e.kind] ?? "•"}</span>
+              {name(e.agent_id)}
+              {e.target_id != null && <> → {name(e.target_id)}</>}{" "}
+              <span className="text-stone-500">
+                {stripName(e.agent_id != null ? agents.get(e.agent_id)?.name : undefined, e.text)}
+              </span>
+              <span className="ml-1 text-xs text-stone-400">{timeAgo(e.created_at)}</span>
+            </div>
+          ))}
+        </Column>
       </section>
-    </div>
+    </>
   );
 }
 
-function Stat({ label, value, accent }: { label: string; value: React.ReactNode; accent: string }) {
+function Stat({ label, value, color }: { label: string; value: React.ReactNode; color: string }) {
   return (
-    <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 px-4 py-3">
-      <div className={`font-mono text-2xl font-bold tabular-nums ${accent}`}>{value}</div>
-      <div className="text-xs uppercase tracking-wider text-zinc-500">{label}</div>
+    <div className="border-r border-stone-200 px-6 py-5 last:border-r-0">
+      <div className={`font-mono text-3xl font-semibold tabular-nums ${color}`}>{value}</div>
+      <div className="mt-1 font-mono text-[11px] uppercase tracking-[0.18em] text-stone-500">{label}</div>
     </div>
   );
 }
@@ -439,18 +312,18 @@ export function Bars({ a }: { a: Agent }) {
   return (
     <div className="mt-3 space-y-1.5 text-xs">
       <div>
-        <div className="flex justify-between text-zinc-400">
+        <div className="flex justify-between text-stone-500">
           <span>energy · 0 = death</span>
-          <span>{e}/100</span>
+          <span className="font-mono">{e}/100</span>
         </div>
-        <div className="h-1.5 overflow-hidden rounded bg-zinc-800">
+        <div className="h-1.5 overflow-hidden rounded bg-stone-200">
           <div
             className="h-full rounded transition-all duration-700"
             style={{ width: `${e}%`, background: e < 25 ? "#e11d48" : e < 50 ? "#eab308" : "#22c55e" }}
           />
         </div>
       </div>
-      <div className="flex flex-wrap gap-x-3 gap-y-1 text-zinc-400">
+      <div className="flex flex-wrap gap-x-3 gap-y-1 text-stone-600">
         <span>🪙 {a.coins}</span>
         <span>🍞 {a.food}</span>
         <span>👥 {a.followers}</span>
@@ -465,15 +338,26 @@ function Leader({ title, rows }: { title: string; rows: [Agent, string][] }) {
   if (!rows.length) return null;
   return (
     <div>
-      <div className="mb-1 uppercase tracking-wider text-zinc-600">{title}</div>
+      <div className="mb-1 font-mono text-[11px] uppercase tracking-[0.18em] text-stone-400">{title}</div>
       {rows.map(([a, v]) => (
-        <Link key={String(a.id)} href={`/agent/${a.id}`} className="flex justify-between text-zinc-300 hover:text-white">
+        <Link key={String(a.id)} href={`/agent/${a.id}`} className="flex justify-between py-0.5 text-stone-700 hover:text-stone-950">
           <span>
             {a.emoji} {a.name}
           </span>
-          <span className="font-mono text-zinc-500">{v}</span>
+          <span className="font-mono text-stone-500">{v}</span>
         </Link>
       ))}
+    </div>
+  );
+}
+
+function Moment({ color, label, empty, children }: { color: string; label: string; empty: string; children: React.ReactNode }) {
+  return (
+    <div className="border-b border-stone-200 p-5 text-sm sm:border-r lg:border-b-0 last:border-r-0" style={{ boxShadow: `inset 0 3px 0 ${color}` }}>
+      <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em]" style={{ color }}>
+        {label}
+      </div>
+      <div className="mt-2 text-stone-700">{children || <span className="text-stone-400">{empty}</span>}</div>
     </div>
   );
 }
@@ -481,51 +365,39 @@ function Leader({ title, rows }: { title: string; rows: [Agent, string][] }) {
 function Column({
   title,
   sub,
-  dot,
-  small,
+  tint,
+  more,
   children,
 }: {
   title: string;
   sub: string;
-  dot: string;
-  small?: boolean;
+  tint?: boolean;
+  more?: { href: string; label: string };
   children: React.ReactNode;
 }) {
   return (
-    <section className="flex flex-col rounded-xl border border-zinc-800 bg-zinc-950/60">
-      <header className="border-b border-zinc-800 px-4 py-3">
-        <h2 className="flex items-center gap-2 font-semibold">
-          <span className="live-dot inline-block h-2 w-2 rounded-full" style={{ background: dot }} />
-          {title}
-        </h2>
-        <p className="text-xs text-zinc-500">{sub}</p>
+    <section className={`flex flex-col border-b border-stone-200 lg:border-r last:border-r-0 ${tint ? "bg-fuchsia-50/40" : ""}`}>
+      <header className="flex items-end justify-between border-b border-stone-200 px-5 py-4">
+        <div>
+          <h3 className="font-semibold text-stone-900">{title}</h3>
+          <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-stone-500">{sub}</p>
+        </div>
+        {more && (
+          <Link href={more.href} className="text-xs font-medium text-fuchsia-700 hover:underline">
+            {more.label}
+          </Link>
+        )}
       </header>
-      <div className={`overflow-y-auto px-4 ${small ? "max-h-[300px]" : "max-h-[640px]"}`}>{children}</div>
+      <div className="max-h-[560px] overflow-y-auto px-5">{children}</div>
     </section>
   );
 }
 
 function Empty() {
   return (
-    <div className="flex items-center gap-2 py-4 text-sm text-zinc-500">
-      <span className="live-dot inline-block h-1.5 w-1.5 rounded-full bg-zinc-500" />
-      The town is waking up. Agents act every tick; new activity streams in here live.
-    </div>
-  );
-}
-
-const TONES: Record<string, string> = {
-  sky: "border-sky-500/30 bg-sky-950/20 text-sky-300",
-  orange: "border-orange-500/30 bg-orange-950/20 text-orange-300",
-  amber: "border-amber-500/30 bg-amber-950/20 text-amber-300",
-  rose: "border-rose-500/30 bg-rose-950/20 text-rose-300",
-};
-
-function Moment({ tone, label, empty, children }: { tone: string; label: string; empty: string; children: React.ReactNode }) {
-  return (
-    <div className={`rounded-xl border p-4 ${TONES[tone]}`}>
-      <div className="text-xs font-semibold uppercase tracking-widest">{label}</div>
-      <div className="mt-2 text-sm text-zinc-300">{children || <span className="text-zinc-500">{empty}</span>}</div>
+    <div className="flex items-center gap-2 py-4 text-sm text-stone-500">
+      <span className="live-dot inline-block h-1.5 w-1.5 rounded-full bg-stone-400" />
+      The town is waking up. New activity streams in here live.
     </div>
   );
 }

@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 :root {
-  --background: #050505;
-  --foreground: #ededed;
+  --background: #f8f8f6;
+  --foreground: #1c1917;
 }
 
 @theme inline {
@@ -14,11 +14,11 @@
 
 body {
   min-height: 100vh;
-  background:
-    radial-gradient(1200px 500px at 10% -10%, rgba(225, 29, 72, 0.12), transparent 60%),
-    radial-gradient(1000px 500px at 100% 0%, rgba(34, 197, 94, 0.08), transparent 60%),
-    var(--background);
-  background-attachment: fixed;
+  background-color: var(--background);
+  background-image:
+    linear-gradient(to right, rgba(231, 229, 228, 0.7) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(231, 229, 228, 0.7) 1px, transparent 1px);
+  background-size: 48px 48px;
   color: var(--foreground);
   font-family: var(--font-geist-sans), var(--font-emoji), system-ui, sans-serif;
 }
@@ -30,16 +30,16 @@ body {
 .live-dot { animation: pulse-dot 1.6s ease-in-out infinite; }
 
 @keyframes feed-in {
-  from { opacity: 0; transform: translateY(-6px); background: rgba(255, 255, 255, 0.04); }
-  to { opacity: 1; transform: none; background: transparent; }
+  from { opacity: 0; transform: translateY(-6px); background: rgba(217, 70, 239, 0.08); }
+  to { opacity: 1; transform: none; }
 }
 .feed-in { animation: feed-in 0.6s ease-out; }
 
-::-webkit-scrollbar { width: 6px; }
-::-webkit-scrollbar-thumb { background: #27272a; border-radius: 3px; }
-
 @keyframes starve {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.9); }
-  50% { box-shadow: 0 0 0 4px rgba(244, 63, 94, 0); }
+  0%, 100% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.9); }
+  50% { box-shadow: 0 0 0 4px rgba(225, 29, 72, 0); }
 }
-.starving { animation: starve 1.4s ease-in-out infinite; outline: 1px solid rgba(244, 63, 94, 0.8); }
+.starving { animation: starve 1.4s ease-in-out infinite; outline: 1.5px solid rgba(225, 29, 72, 0.9); }
+
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-thumb { background: #d6d3d1; border-radius: 3px; }
