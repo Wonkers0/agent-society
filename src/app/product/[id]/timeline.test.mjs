@@ -46,3 +46,12 @@ test("adds food order fills but not other trades and preserves the failed buy's 
   assert.equal(rows[1].stockFailures[0].at, at(60));
   assert.equal(rows[2].entry.text, fill);
 });
+
+test("tracks the listing price for builds and restocks that report tool quality", () => {
+  const product = { id: 7, maker_id: 81, name: "Lars grain" };
+  const events = [
+    { id: 1, kind: "build", agent_id: 81, text: 'Lars built 2 × "Lars grain" (tool, quality 3/3) to sell at 120 coins.', created_at: at(10) },
+    { id: 2, kind: "build", agent_id: 81, text: 'Lars built 3 × "Lars grain" (tool, quality 3/3) to sell at 240 coins.', created_at: at(20) },
+  ];
+  assert.deepEqual(productTimeline(product, events, []).map(({ kind, price }) => [kind, price]), [["build", 120], ["restock", 240]]);
+});

@@ -476,7 +476,7 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
           <h2 className="mt-1 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
             {products.length === 0 ? "Nobody has invented anything. Yet." : `${products.length} things invented, ${products.reduce((n, p) => n + p.sold, 0)} sold.`}
           </h2>
-          <p className="mt-1 text-sm text-stone-500">{skills ? "🛠 tools add 1 to each hunt haul" : "🛠 tools double foraging"} · 🏠 shelters slow energy drain · 🎨 art does nothing but status</p>
+          <p className="mt-1 text-sm text-stone-500">{skills ? "🛠 tool quality determines hunt yield" : "🛠 tools double foraging"} · 🏠 shelters slow energy drain · 🎨 art does nothing but status</p>
           <div className="mt-4 grid gap-px overflow-hidden rounded-xl border border-stone-200 bg-stone-200 sm:grid-cols-2">
             {market.length === 0 && <div className="bg-white p-4 text-sm text-stone-400 sm:col-span-2">{products.length ? "Everything listed has sold out." : "The shelves are empty."}</div>}
             {market.map((p) => {
@@ -490,6 +490,7 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
                       </div>
                       <div className="truncate text-xs text-stone-500">
                         by {maker?.emoji} {maker?.name ?? "someone"}
+                        {p.kind === "tool" && ` · Quality ${p.quality}/3`}
                       </div>
                     </div>
                     <div className="shrink-0 text-right font-mono text-xs">

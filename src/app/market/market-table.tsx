@@ -108,7 +108,9 @@ export default function MarketTable({ products }: { products: MarketRow[] }) {
             <tr key={product.id} className="align-top hover:bg-stone-50/70 [&>*]:border-r [&>*]:border-stone-200 [&>*]:px-4 [&>*]:py-3 [&>*:last-child]:border-r-0">
               <th scope="row" className="min-w-36">
                 <Link href={`/product/${product.id}`} prefetch={false} className="font-semibold text-stone-900 hover:text-fuchsia-800 hover:underline">{product.name}</Link>
-                <span className="mt-1 block text-xs font-normal text-stone-500">{product.kind}</span>
+                <span className="mt-1 block text-xs font-normal text-stone-500">
+                  {product.kind}{product.kind === "tool" && ` · Quality ${product.quality}/3`}
+                </span>
               </th>
               <td className="font-mono tabular-nums">{product.price}¢</td>
               <td><PriceHistory history={product.history} /></td>

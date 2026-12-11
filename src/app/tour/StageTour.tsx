@@ -282,7 +282,7 @@ function Market({ data, agents }: { data: TourData | null; agents: Agents }) {
             const maker = agents.get(product.maker_id);
             return (
               <Link key={product.id} href={`/product/${product.id}`} prefetch={false} className="min-w-0 bg-white p-4 hover:bg-stone-50 sm:p-5">
-                <Label>{product.kind}{maker ? ` · by ${maker.name}` : ""}</Label>
+                <Label>{product.kind}{product.kind === "tool" && ` · Quality ${product.quality}/3`}{maker ? ` · by ${maker.name}` : ""}</Label>
                 <div className="mt-1 flex items-baseline justify-between gap-3">
                   <h2 className="truncate text-lg font-semibold sm:text-xl">{product.name}</h2>
                   <span className="shrink-0 font-mono font-semibold text-amber-800">{product.price}¢</span>

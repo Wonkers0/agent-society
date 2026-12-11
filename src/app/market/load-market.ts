@@ -8,6 +8,7 @@ export type MarketRow = {
   id: string;
   name: string;
   kind: string;
+  quality: number;
   price: number;
   stock: number;
   maker: Participant;
@@ -104,7 +105,7 @@ export async function loadMarket(): Promise<MarketRow[]> {
       }
     }
     return {
-      id, name: product.name, kind: product.kind, price: product.price, stock: product.stock,
+      id, name: product.name, kind: product.kind, quality: product.quality, price: product.price, stock: product.stock,
       maker: participant(makerId, 0), buyers: participants(buyerCounts), failures: participants(failureCounts),
       failedBuys, history,
     };

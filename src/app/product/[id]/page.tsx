@@ -134,6 +134,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
               {agentName(product.maker_id)}
             </Link>
             {` · ${product.kind} · ${product.price}¢ each`}
+            {product.kind === "tool" && ` · Quality ${product.quality}/3`}
           </p>
           {product.description && <p className="mt-3 text-sm text-stone-700">{product.description}</p>}
           <div className="mt-4 flex gap-2 text-xs font-semibold">

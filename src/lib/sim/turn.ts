@@ -126,7 +126,7 @@ type Agent = {
 };
 
 type Post = { id: number; agent_id: number; reply_to: number | null; content: string; likes: number };
-type Product = { id: number; maker_id: number; name: string; description: string | null; kind: string; price: number; stock: number; sold: number };
+type Product = { id: number; maker_id: number; name: string; description: string | null; kind: string; quality: number; price: number; stock: number; sold: number };
 
 async function readBoosted(db: SupabaseClient): Promise<Post[] | null> {
   const { data: w } = await db.from("world").select("tick").eq("id", 1).single();
@@ -136,9 +136,11 @@ async function readBoosted(db: SupabaseClient): Promise<Post[] | null> {
 const fmtPosts = (posts: Post[], names: Map<number, string>) =>
   posts.map((p) => `[post ${p.id}] ${names.get(p.agent_id)} (#${p.agent_id})${p.reply_to ? ` replying to post ${p.reply_to}` : ""}: ${p.content} (${p.likes} likes)`).join("\n");
 const readProducts = async (db: SupabaseClient, n: number) =>
-  ((await db.from("products").select("id,maker_id,name,description,kind,price,stock,sold").gt("stock", 0).order("id", { ascending: false }).limit(n)).data ?? []) as Product[];
+  ((await db.from("products").select("id,maker_id,name,description,kind,quality,price,stock,sold").gt("stock", 0).order("id", { ascending: false }).limit(n)).data ?? []) as Product[];
+const fmtKind = ({ kind, quality }: { kind: string; quality: number }) =>
+  kind === "tool" ? `tool, quality ${quality}/3` : kind;
 const fmtProducts = (products: Product[], names: Map<number, string>) =>
-  products.map((p) => `[product ${p.id}] "${p.name}" (${p.kind}) by ${names.get(p.maker_id)} (#${p.maker_id}), ${p.price} coins, ${p.stock} in stock. ${p.description ?? ""}`).join("\n") || "(nothing for sale)";
+  products.map((p) => `[product ${p.id}] "${p.name}" (${fmtKind(p)}) by ${names.get(p.maker_id)} (#${p.maker_id}), ${p.price} coins, ${p.stock} in stock. ${p.description ?? ""}`).join("\n") || "(nothing for sale)";
 
 type Shared = {
   deaths: string;
@@ -192,8 +194,8 @@ async function buildUpdate(db: SupabaseClient, me: Agent, s: Shared, secret: str
 
   const user = `UPDATE. Tick: ${s.world.tick}. Your id: #${me.id}. Beings alive: ${s.alive} of ${s.names.size}.
 YOU: energy ${me.energy}/100, ${me.food} food, ${me.coins} coins, ${me.followers} followers, ${me.likes_received} likes received.
-YOU OWN: ${(owned.data ?? []).map((h) => `${h.qty} × "${h.name}" (${h.kind})`).join(", ") || "nothing"}
-PRODUCTS YOU MAKE: ${(made.data ?? []).map((p) => `[product ${p.id}] "${p.name}" (${p.kind}) ${p.price} coins, ${p.stock} in stock`).join("; ") || "none"}
+YOU OWN: ${(owned.data ?? []).map((h) => `${h.qty} × "${h.name}" (${fmtKind(h)})`).join(", ") || "nothing"}
+PRODUCTS YOU MAKE: ${(made.data ?? []).map((p) => `[product ${p.id}] "${p.name}" (${fmtKind(p)}) ${p.price} coins, ${p.stock} in stock`).join("; ") || "none"}
 YOUR SKILL: ${me.skill}. INGREDIENTS: ${me.grain} grain, ${me.fish} fish, ${me.fruit} fruit.
 YOUR OPEN HUNT: ${hunt ? `hunt ${hunt.id}, ${hunt.members} member(s), closes at tick ${hunt.closes_tick}` : "none"}
 

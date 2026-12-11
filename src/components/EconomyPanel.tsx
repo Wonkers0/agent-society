@@ -107,7 +107,7 @@ export default function EconomyPanel({ agents }: { agents: Map<Agent["id"], Agen
           </p>
         )}
         {hunt.status === "failed" && <p className="mt-0.5 text-stone-500">Fewer than 3 members; no ingredients gathered.</p>}
-        {hunt.status === "succeeded" && <p className="mt-0.5 text-stone-500">Yield for each living member: 2 of their skill ingredient, or 3 with a tool. Exact amounts aren’t recorded.</p>}
+        {hunt.status === "succeeded" && <p className="mt-0.5 text-stone-500">All spoils go to the opener. Individual contributions aren’t recorded.</p>}
       </li>
     );
   };

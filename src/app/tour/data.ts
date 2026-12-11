@@ -5,7 +5,7 @@ import { summarizeHunts } from "./market";
 import { busiestThread } from "./thread";
 
 export type TourAgent = Pick<Agent, "id" | "name" | "emoji" | "energy" | "alive" | "died_at" | "death_note">;
-type TourProduct = Pick<Product, "id" | "maker_id" | "name" | "description" | "kind" | "price" | "stock" | "sold">;
+type TourProduct = Pick<Product, "id" | "maker_id" | "name" | "description" | "kind" | "quality" | "price" | "stock" | "sold">;
 type TourWorld = Pick<World, "tick">;
 type TourMarketActivity = {
   hunts: ReturnType<typeof summarizeHunts> | null;
@@ -54,7 +54,7 @@ export async function loadTour(): Promise<TourData | null> {
     db.from("agents").select("id,name,emoji,energy,alive,died_at,death_note").order("id").limit(5000),
     db.from("posts").select(POST_COLUMNS).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(300),
     db.from("traces").select("id,agent_id,model,steps,error,created_at").order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle(),
-    db.from("products").select("id,maker_id,name,description,kind,price,stock,sold").order("sold", { ascending: false }).order("id", { ascending: false }).limit(6),
+    db.from("products").select("id,maker_id,name,description,kind,quality,price,stock,sold").order("sold", { ascending: false }).order("id", { ascending: false }).limit(6),
     db.from("world").select("tick").eq("id", 1).maybeSingle(),
     db.from("hunts").select("status").order("id", { ascending: false }).limit(30),
     db.from("events").select("agent_id", { count: "exact" }).eq("kind", "cook").gte("created_at", since)

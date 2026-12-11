@@ -70,6 +70,7 @@ export type Product = {
   name: string;
   description: string | null;
   kind: "tool" | "shelter" | "art" | string;
+  quality: number;
   price: number;
   stock: number;
   sold: number;
