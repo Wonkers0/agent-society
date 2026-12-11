@@ -14,7 +14,14 @@ async function tick(req: NextRequest) {
   const { data: agents, error } = await db.rpc("claim_agents", { p_n: n, p_secret: secret });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   const shared = await loadShared(db);
-  const results = await Promise.allSettled((agents ?? []).map((a: Parameters<typeof runTurn>[1]) => runTurn(db, a, shared, secret)));
+  const results = await Promise.allSettled(
+    (agents ?? []).map((a: Parameters<typeof runTurn>[1]) =>
+      runTurn(db, a, shared, secret).catch(async (e) => {
+        await db.rpc("refund_turn", { p_agent: a.id, p_secret: secret });
+        throw e;
+      }),
+    ),
+  );
   return NextResponse.json({
     claimed: agents?.length ?? 0,
     ok: results.filter((r) => r.status === "fulfilled").length,
