@@ -56,7 +56,7 @@ export const agentCount = unstable_cache(
     }
   },
   ["agent-count"],
-  { revalidate: 60 },
+  { revalidate: 10 },
 );
 
 export const skillsLive = unstable_cache(
