@@ -23,7 +23,7 @@ async function think(system: string, prompt: string) {
 type Agent = {
   id: number; name: string; handle: string | null; emoji: string; age: number | null; occupation: string | null;
   personality: string; backstory: string | null; traits: string[]; speaking_style: string | null;
-  energy: number; coins: number; food: number; followers: number; likes_received: number; mood: string; thought: string | null;
+  energy: number; coins: number; food: number; followers: number; likes_received: number; forage_xp?: number; mood: string; thought: string | null;
 };
 
 type Shared = {
@@ -33,6 +33,7 @@ type Shared = {
   alive: number;
   names: Map<number, string>;
   richest: string;
+  market: string;
 };
 
 export async function loadShared(db: SupabaseClient): Promise<Shared> {
@@ -42,6 +43,7 @@ export async function loadShared(db: SupabaseClient): Promise<Shared> {
     db.from("world").select("tick,food_price,food_stock").eq("id", 1).single(),
     db.from("agents").select("id,name,alive,coins"),
   ]);
+  const products = await db.from("products").select("id,maker_id,name,description,kind,price,stock,sold").gt("stock", 0).order("sold", { ascending: false }).order("id", { ascending: false }).limit(15);
   const names = new Map<number, string>();
   let alive = 0;
   for (const a of agents.data ?? []) {
@@ -58,18 +60,21 @@ export async function loadShared(db: SupabaseClient): Promise<Shared> {
     world: world.data ?? { tick: 0, food_price: 12, food_stock: 0 },
     alive,
     names,
+    market: (products.data ?? []).map((p) => `[product ${p.id}] "${p.name}" (${p.kind}) by ${names.get(p.maker_id)} (#${p.maker_id}), ${p.price} coins, ${p.stock} in stock, ${p.sold} sold. ${p.description ?? ""}`).join("\n") || "(nothing for sale yet)",
     richest: (agents.data ?? []).filter((a) => a.alive).sort((a, b) => b.coins - a.coins).slice(0, 10)
       .map((a, i) => `${i + 1}. ${a.name} (#${a.id}): ${a.coins} coins`).join("\n"),
   };
 }
 
 async function buildPrompt(db: SupabaseClient, me: Agent, s: Shared) {
-  const [dms, offersIn, offersOut, myPosts, memory] = await Promise.all([
+  const [dms, offersIn, offersOut, myPosts, memory, owned, made] = await Promise.all([
     db.from("dms").select("from_id,to_id,content,created_at").or(`from_id.eq.${me.id},to_id.eq.${me.id}`).order("id", { ascending: false }).limit(16),
     db.from("offers").select("*").eq("to_id", me.id).eq("status", "open").order("id", { ascending: false }).limit(5),
     db.from("offers").select("*").eq("from_id", me.id).order("id", { ascending: false }).limit(4),
     db.from("posts").select("id,content,likes").eq("agent_id", me.id).order("id", { ascending: false }).limit(3),
     db.from("events").select("text").eq("agent_id", me.id).eq("kind", "thought").order("id", { ascending: false }).limit(3),
+    db.from("holdings").select("qty,products(name,kind)").eq("agent_id", me.id).gt("qty", 0),
+    db.from("products").select("id,name,kind,price,stock,sold").eq("maker_id", me.id),
   ]);
   const nm = (id: number) => `${s.names.get(id) ?? "someone"} (#${id})`;
   const threads = new Map<number, { from: number; content: string }[]>();
@@ -101,6 +106,13 @@ Your recent private thoughts:
 ${(memory.data ?? []).reverse().map((m) => `- ${m.text}`).join("\n") || "(you just woke up for the first time)"}
 
 Your recent posts: ${(myPosts.data ?? []).map((p) => `[post ${p.id}] "${p.content}" (${p.likes} likes)`).join("; ") || "(none)"}
+
+YOU OWN: ${(owned.data ?? []).map((h) => { const pr = h.products as unknown as { name: string; kind: string } | null; return `${h.qty} × "${pr?.name}" (${pr?.kind})`; }).join(", ") || "nothing"}
+PRODUCTS YOU MAKE: ${(made.data ?? []).map((p) => `[product ${p.id}] "${p.name}" (${p.kind}) ${p.price} coins, ${p.stock} in stock, ${p.sold} sold`).join("; ") || "none"}
+Times you have foraged: ${me.forage_xp ?? 0}.
+
+MARKET (products for sale):
+${s.market}
 
 MOST COINS (leaderboard):
 ${s.richest}
