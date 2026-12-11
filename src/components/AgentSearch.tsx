@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { supabaseBrowser } from "@/lib/supabase-browser";
 import { firstName, type Agent } from "./types";
 
 type SearchAgent = Pick<Agent, "id" | "name" | "emoji">;
@@ -30,9 +29,9 @@ export default function AgentSearch() {
     fetching.current = true;
     setFailed(false);
     try {
-      const { data, error } = await supabaseBrowser()
-        .from("agents").select("id,name,emoji").order("id").limit(1000);
-      if (error) throw error;
+      const response = await fetch("/api/agents-search");
+      if (!response.ok) throw new Error("Agent search unavailable");
+      const data: SearchAgent[] = await response.json();
       setAgents(data.map(firstName));
     } catch {
       setFailed(true);
