@@ -87,6 +87,8 @@ function goods(food: number, coins: number) {
 }
 
 const OFFER_TERMS = /([\p{L}\p{N}_'#-]+) (offered|countered) ([^:.,;]+?): (\d+) food \+ (\d+) coins for (\d+) food \+ (\d+) coins/gu;
+const TRADE_TERMS = /([\p{L}\p{N}_'#-]+) accepted a deal with ([^:.,;]+?): \2 gave (\d+) food \+ (\d+) coins for (\d+) food \+ (\d+) coins/gu;
+export const NO_TERMS = "no coin or food terms";
 
 export function readableTrade(text: string | null): string | null {
   if (!text) return text;
@@ -97,7 +99,14 @@ export function readableTrade(text: string | null): string | null {
     if (give && want) return `${from} ${v} ${to} ${give} for ${want}`;
     if (give) return `${from} ${v} ${to} ${give} for nothing in return`;
     if (want) return `${from} asked ${to} for ${want}, offering nothing`;
-    return `${from} sent ${to} an empty offer`;
+    return `${from} sent ${to} an offer with ${NO_TERMS}`;
+  }).replace(TRADE_TERMS, (_, by: string, from: string, gf: string, gc: string, wf: string, wc: string) => {
+    const give = goods(+gf, +gc);
+    const want = goods(+wf, +wc);
+    if (give && want) return `${by} accepted ${from}'s offer: ${from} gave ${give} for ${want}`;
+    if (give) return `${by} accepted ${from}'s offer: ${from} gave ${give} for nothing in return`;
+    if (want) return `${by} accepted ${from}'s offer: ${by} gave ${want} for nothing in return`;
+    return `${by} accepted ${from}'s offer, which had ${NO_TERMS}`;
   });
 }
 

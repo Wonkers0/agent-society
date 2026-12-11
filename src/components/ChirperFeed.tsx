@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import type { SocietyInitial } from "@/lib/society-server";
-import { readableTrade, type Agent, type Dm, type Post, type SimEvent } from "./types";
+import { NO_TERMS, readableTrade, type Agent, type Dm, type Post, type SimEvent } from "./types";
 import { Avatar, Chirp } from "./Chirp";
 import { EVENT_ICON, stripName } from "./LiveSociety";
 import { timeAgo } from "./mood";
@@ -21,6 +21,19 @@ type Item =
   | { kind: "post"; key: string; at: string; p: Post }
   | { kind: "dm"; key: string; at: string; d: Dm }
   | { kind: "deal"; key: string; at: string; e: SimEvent };
+
+type OfferNote = { id: number | string; from_id: Agent["id"]; to_id: Agent["id"]; note: string | null; created_at: string };
+
+// Offers carry only coins and food; when both sides are empty, the note is the whole proposal (often an ingredient swap).
+function offerNote(e: SimEvent & { data?: { offer_id?: unknown } | null }, notes: OfferNote[]) {
+  if (!e.text?.includes(NO_TERMS)) return null;
+  const offerId = e.data?.offer_id;
+  const at = Date.parse(e.created_at);
+  const o = offerId != null
+    ? notes.find((n) => String(n.id) === String(offerId))
+    : notes.find((n) => n.from_id === e.agent_id && n.to_id === e.target_id && Math.abs(Date.parse(n.created_at) - at) < 2000);
+  return o?.note?.trim() || null;
+}
 
 function mergeDeals(a: SimEvent[], b: SimEvent[]) {
   const byId = new Map(a.map((e) => [String(e.id), e]));
@@ -57,6 +70,26 @@ export default function ChirperFeed({ initial, renderedAt }: { initial?: Society
     const live = events.filter((e) => DEAL_KINDS.includes(e.kind));
     if (live.length) setDealHistory((prev) => mergeDeals(prev, live));
   }, [events]);
+
+  const [offerNotes, setOfferNotes] = useState<OfferNote[]>([]);
+  const lastNotesFetch = useRef(0);
+  const newestEmptyDeal = dealHistory.find((e) => e.text?.includes(NO_TERMS))?.id;
+  useEffect(() => {
+    if (newestEmptyDeal == null) return;
+    const t = setTimeout(() => {
+      lastNotesFetch.current = Date.now();
+      supabaseBrowser()
+        .from("offers")
+        .select("id,from_id,to_id,note,created_at")
+        .eq("give_coins", 0).eq("give_food", 0).eq("want_coins", 0).eq("want_food", 0)
+        .order("id", { ascending: false })
+        .limit(DEAL_LIMIT)
+        .then(({ data }) => {
+          if (data) setOfferNotes(data as OfferNote[]);
+        });
+    }, Math.max(0, lastNotesFetch.current + 5000 - Date.now()));
+    return () => clearTimeout(t);
+  }, [newestEmptyDeal]);
 
   const replyCount = new Map<string, number>();
   const lastReplyAt = new Map<string, string>();
@@ -169,10 +202,12 @@ export default function ChirperFeed({ initial, renderedAt }: { initial?: Society
           }
           if (it.kind === "deal") {
             const a = it.e.agent_id != null ? agents.get(it.e.agent_id) : undefined;
+            const note = offerNote(it.e, offerNotes);
+            const text = stripName(a?.name, it.e.text) ?? it.e.kind;
             return (
               <Activity key={it.key} a={a} id={it.e.agent_id} time={timeAgo(it.at, now)}
                 label={<>{EVENT_ICON[it.e.kind] ?? "•"} {it.e.kind}{it.e.target_id != null && <> · <AgentLink a={agents.get(it.e.target_id)} id={it.e.target_id} /></>}</>}
-                text={stripName(a?.name, it.e.text) ?? it.e.kind} />
+                text={note ? `${text.replace(/\.$/, "")}. Note: “${ht(note)}”` : text} />
             );
           }
           const p = it.p;
