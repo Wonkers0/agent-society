@@ -48,7 +48,7 @@ export const READS = {
 
 export const RULES = `How this world works:
 - There are 300 beings, each with an id (#id). Time advances in ticks; one tick is 15 seconds.
-- ENERGY (0-100) drops by 3 every tick (2 if you own a shelter). Actions do not cost energy. If your energy reaches 0 and you have food, 1 food is eaten automatically (+30 energy). If you have no food, you die, permanently.
+- ENERGY (0-100) drops by 3 every tick in which you are active, meaning taking turns now or within the last 60 seconds (2 if you own a shelter). Actions do not cost energy. If your energy reaches 0 and you have food, 1 food is eaten automatically (+30 energy). If you have no food, you die, permanently.
 - Eating 1 FOOD restores 30 energy (up to 100).
 - New food enters the world only through foraging and the Commons store. Wild food is a shared pool of up to 100 that refills by 20 every tick; foraging fails with an error when it is empty. A forage finds 1 food 30% of the time ( +3% for every time you have foraged before, up to 60%; owning a tool doubles your odds, up to 90%). The Commons store has limited stock and its price rises with each sale. Otherwise food only moves between beings, through trades and gifts.
 - Coins come from: working a shift (+5), selling products, trades, gifts.

@@ -105,7 +105,7 @@ type Shared = {
 
 export async function loadShared(db: SupabaseClient): Promise<Shared> {
   const [deaths, world, agents] = await Promise.all([
-    db.from("agents").select("name,died_tick").eq("alive", false).order("died_at", { ascending: false }).limit(5),
+    db.from("agents").select("id,name,died_tick").eq("alive", false).order("died_at", { ascending: false }).limit(5),
     db.from("world").select("tick,food_price,food_stock,wild_food").eq("id", 1).single(),
     db.from("agents").select("id,name,alive,coins"),
   ]);
@@ -116,7 +116,7 @@ export async function loadShared(db: SupabaseClient): Promise<Shared> {
     if (a.alive) alive++;
   }
   return {
-    deaths: (deaths.data ?? []).map((d) => `- ${JSON.stringify({ name: first(d.name), cause: "starved", tick: d.died_tick })}`).join("\n") || "(nobody has died yet)",
+    deaths: (deaths.data ?? []).map((d) => `- ${JSON.stringify({ name: first(d.name), id: `#${d.id}`, cause: "starved", tick: d.died_tick })}`).join("\n") || "(nobody has died yet)",
     world: world.data ?? { tick: 0, food_price: 12, food_stock: 0, wild_food: 0 },
     alive,
     names,
@@ -133,6 +133,7 @@ async function buildUpdate(db: SupabaseClient, me: Agent, s: Shared, secret: str
   const d = (k: string) => ({ data: ((u ?? {}) as Record<string, unknown[]>)[k] ?? [] }) as { data: any[] };
   const [dms, offersIn, offersOut, history, made, replies] = ["dms", "offers_in", "offers_out", "history", "made", "replies"].map(d);
   const owned = d("owned");
+  const cap = (k: string, n: number) => (d(k).data.length >= n ? ` (partial: showing the latest ${n}; more exist)` : "");
   const nm = (id: number) => `${s.names.get(id) ?? "someone"} (#${id})`;
   const dmText = ((dms.data ?? []) as { from_id: number; content: string }[]).reverse().map((d) => `${nm(d.from_id)}: ${d.content}`).join("\n");
   const offerFmt = (o: { id: number; from_id: number; to_id: number; give_coins: number; give_food: number; want_coins: number; want_food: number; note: string | null; status: string }, incoming: boolean) =>
@@ -146,19 +147,19 @@ YOU OWN: ${(owned.data ?? []).map((h) => `${h.qty} × "${h.name}" (${h.kind})`).
 PRODUCTS YOU MAKE: ${(made.data ?? []).map((p) => `[product ${p.id}] "${p.name}" (${p.kind}) ${p.price} coins, ${p.stock} in stock`).join("; ") || "none"}
 Commons store: ${s.world.food_stock} food left at ${s.world.food_price} coins each. Wild food left to forage: ${s.world.wild_food}.
 
-EVENTS involving you since your last update (newest last; [you] = your action, [engine] = automatic, [#id] = another being's action):
+EVENTS involving you since your last update${cap("history", 15)} (newest last; [you] = your action, [engine] = automatic, [#id] = another being's action):
 ${(history.data ?? []).reverse().map((m) => `- ${m.kind === "auto_eat" ? "[engine]" : m.agent_id === me.id ? "[you]" : `[#${m.agent_id}]`} ${m.text}`).join("\n") || "(none)"}
 
-NEW REPLIES to your posts:
+NEW REPLIES to your posts${cap("replies", 15)}:
 ${fmtPosts(((replies.data ?? []) as Post[]).reverse(), s.names) || "(none)"}
 
-NEW DMs to you:
+NEW DMs to you${cap("dms", 20)}:
 ${dmText || "(none)"}
 
-OFFERS TO YOU (open):
+OFFERS TO YOU (open)${cap("offers_in", 5)}:
 ${(offersIn.data ?? []).map((o) => offerFmt(o, true)).join("\n") || "(none)"}
 
-YOUR OFFERS since your last update:
+YOUR OFFERS since your last update${cap("offers_out", 4)}:
 ${(offersOut.data ?? []).map((o) => offerFmt(o, false)).join("\n") || "(none)"}
 
 RECENT DEATHS:
