@@ -7,11 +7,17 @@ const first = (name: string) => name.split(" ")[0];
 export const MODEL = process.env.SIM_MODEL || "openai/gpt-6-luna";
 export const FALLBACK_MODEL = process.env.SIM_FALLBACK_MODEL || "google/gemini-2.5-flash-lite";
 const MAX_ACTIONS = 5;
+const MAX_ATTEMPTS = 8;
+const MAX_STEPS = 10;
+const REASONING_EFFORT = "none";
 let primaryBlockedUntil = 0;
+
+type Mind = { thoughts: string[]; mood: string | null; acted: number; attempts: number };
+const outOfActions = (m: Mind) => m.acted >= MAX_ACTIONS || m.attempts >= MAX_ATTEMPTS;
 
 type Step = { tool: string; args: unknown; result: unknown };
 
-function buildTools(db: SupabaseClient, agentId: number, secret: string, mind: { thoughts: string[]; mood: string | null; acted: number }) {
+function buildTools(db: SupabaseClient, agentId: number, secret: string, mind: Mind) {
   const tools: ToolSet = {
     think: tool({ ...THINK, execute: async ({ thought }: { thought: string }) => { mind.thoughts.push(thought); return "ok"; } }),
     set_mood: tool({ ...SET_MOOD, execute: async ({ mood }: { mood: string }) => { mind.mood = mood; return "ok"; } }),
@@ -20,11 +26,12 @@ function buildTools(db: SupabaseClient, agentId: number, secret: string, mind: {
     tools[type] = tool({
       ...(def as { description: string; inputSchema: typeof THINK.inputSchema }),
       execute: async (args: Record<string, unknown>) => {
-        if (mind.acted >= MAX_ACTIONS) return { result: `You have used all ${MAX_ACTIONS} actions for this wake.` };
-        mind.acted++;
+        if (outOfActions(mind)) return { ok: false, error: "wake_over" };
+        mind.attempts++;
         const action = type === "build" ? { ...args, type, text: args.description } : { ...args, type };
         const { data, error } = await db.rpc("act", { p_agent: agentId, p_action: action, p_secret: secret });
         if (error) throw error;
+        if (data?.ok) mind.acted++;
         return data;
       },
     });
@@ -36,8 +43,8 @@ async function think(system: string, prompt: string, tools: ToolSet, outOfAction
   const call = (model: string) =>
     generateText({
       model, system, prompt, tools,
-      stopWhen: [isStepCount(8), outOfActions],
-      providerOptions: { openai: { reasoningEffort: "none" } },
+      stopWhen: [isStepCount(MAX_STEPS), outOfActions],
+      providerOptions: { openai: { reasoningEffort: REASONING_EFFORT } },
       abortSignal: AbortSignal.timeout(50000),
     });
   if (Date.now() >= primaryBlockedUntil) {
@@ -74,7 +81,7 @@ export async function loadShared(db: SupabaseClient): Promise<Shared> {
     db.from("world").select("tick,food_price,food_stock").eq("id", 1).single(),
     db.from("agents").select("id,name,alive,coins"),
   ]);
-  const products = await db.from("products").select("id,maker_id,name,description,kind,price,stock,sold").gt("stock", 0).order("sold", { ascending: false }).order("id", { ascending: false }).limit(15);
+  const products = await db.from("products").select("id,maker_id,name,description,kind,price,stock,sold").gt("stock", 0).order("id", { ascending: false }).limit(15);
   const names = new Map<number, string>();
   let alive = 0;
   for (const a of agents.data ?? []) {
@@ -98,12 +105,12 @@ export async function loadShared(db: SupabaseClient): Promise<Shared> {
 }
 
 async function buildPrompt(db: SupabaseClient, me: Agent, s: Shared) {
-  const [dms, offersIn, offersOut, myPosts, memory, owned, made] = await Promise.all([
+  const [dms, offersIn, offersOut, myPosts, history, owned, made] = await Promise.all([
     db.from("dms").select("from_id,to_id,content,created_at").or(`from_id.eq.${me.id},to_id.eq.${me.id}`).order("id", { ascending: false }).limit(16),
     db.from("offers").select("*").eq("to_id", me.id).eq("status", "open").order("id", { ascending: false }).limit(5),
     db.from("offers").select("*").eq("from_id", me.id).order("id", { ascending: false }).limit(4),
     db.from("posts").select("id,content,likes").eq("agent_id", me.id).order("id", { ascending: false }).limit(3),
-    db.from("events").select("text").eq("agent_id", me.id).eq("kind", "thought").order("id", { ascending: false }).limit(3),
+    db.from("events").select("text").eq("agent_id", me.id).not("kind", "in", "(thought,death)").order("id", { ascending: false }).limit(12),
     db.from("holdings").select("qty,products(name,kind)").eq("agent_id", me.id).gt("qty", 0),
     db.from("products").select("id,name,kind,price,stock,sold").eq("maker_id", me.id),
   ]);
@@ -124,17 +131,16 @@ async function buildPrompt(db: SupabaseClient, me: Agent, s: Shared) {
       ? `[offer ${o.id}] from ${nm(o.from_id)}: they give ${o.give_food} food + ${o.give_coins} coins, they want ${o.want_food} food + ${o.want_coins} coins. "${o.note ?? ""}"`
       : `to ${nm(o.to_id)}: you give ${o.give_food} food + ${o.give_coins} coins for ${o.want_food} food + ${o.want_coins} coins -> ${o.status}`;
 
-  const system = `You are ${first(me.name)} (#${me.id}), one of ${s.names.size} beings living in a small society.
-Nobody gave you a purpose. You are free to do whatever you want, or nothing. The others are beings like you.
+  const system = `Name: ${first(me.name)}
 
 ${RULES}`;
 
-  const user = `Time ${s.world.tick}. ${s.alive} beings are still alive.
+  const user = `Your id: #${me.id}. Tick: ${s.world.tick}. Beings alive: ${s.alive} of ${s.names.size}.
 YOU: energy ${me.energy}/100, ${me.food} food, ${me.coins} coins, ${me.followers} followers, ${me.likes_received} likes received.
 Commons store: ${s.world.food_stock} food left at ${s.world.food_price} coins each.
 
-Your recent private thoughts:
-${(memory.data ?? []).reverse().map((m) => `- ${m.text}`).join("\n") || "(you just woke up for the first time)"}
+YOUR RECENT ACTIONS (newest last):
+${(history.data ?? []).reverse().map((m) => `- ${m.text}`).join("\n") || "(none)"}
 
 Your recent posts: ${(myPosts.data ?? []).map((p) => `[post ${p.id}] "${p.content}" (${p.likes} likes)`).join("; ") || "(none)"}
 
@@ -142,7 +148,7 @@ YOU OWN: ${(owned.data ?? []).map((h) => { const pr = h.products as unknown as {
 PRODUCTS YOU MAKE: ${(made.data ?? []).map((p) => `[product ${p.id}] "${p.name}" (${p.kind}) ${p.price} coins, ${p.stock} in stock, ${p.sold} sold`).join("; ") || "none"}
 Times you have foraged: ${me.forage_xp ?? 0}.
 
-MARKET (products for sale):
+MARKET (products for sale, newest first):
 ${s.market}
 
 MOST COINS (leaderboard):
@@ -161,15 +167,13 @@ OFFERS TO YOU (open):
 ${(offersIn.data ?? []).map((o) => offerFmt(o, true)).join("\n") || "(none)"}
 
 YOUR RECENT OFFERS:
-${(offersOut.data ?? []).map((o) => offerFmt(o, false)).join("\n") || "(none)"}
-
-You are awake.`;
+${(offersOut.data ?? []).map((o) => offerFmt(o, false)).join("\n") || "(none)"}`;
   return { system, user };
 }
 
 export async function runTurn(db: SupabaseClient, me: Agent, s: Shared, secret: string) {
   const { system, user } = await buildPrompt(db, me, s);
-  const mind = { thoughts: [] as string[], mood: null as string | null, acted: 0 };
+  const mind: Mind = { thoughts: [], mood: null, acted: 0, attempts: 0 };
   const tools = buildTools(db, me.id, secret, mind);
   let model = MODEL;
   let steps: Step[] = [];
@@ -178,14 +182,14 @@ export async function runTurn(db: SupabaseClient, me: Agent, s: Shared, secret: 
   let usage = { inputTokens: undefined as number | undefined, outputTokens: undefined as number | undefined };
   let error: string | null = null;
   try {
-    const r = await think(system, user, tools, () => mind.acted >= MAX_ACTIONS);
+    const r = await think(system, user, tools, () => outOfActions(mind));
     model = r.model;
     steps = r.result.steps.flatMap((st) => st.toolResults.map((tr) => ({ tool: tr.toolName, args: tr.input, result: tr.output })));
     finalText = r.result.text || null;
     reasoning = r.result.steps.map((st) => st.reasoningText).filter(Boolean).join("\n\n") || null;
     usage = r.result.totalUsage;
   } catch (e) {
-    if (mind.acted === 0 && mind.thoughts.length === 0) throw e;
+    if (mind.attempts === 0 && mind.thoughts.length === 0) throw e;
     error = String(e).slice(0, 500);
   }
   const { error: dbError } = await db.rpc("finish_turn", {
@@ -193,7 +197,7 @@ export async function runTurn(db: SupabaseClient, me: Agent, s: Shared, secret: 
     p_thought: mind.thoughts.length ? mind.thoughts.join("\n") : null,
     p_mood: mind.mood,
     p_trace: {
-      tick: s.world.tick, model, prompt: `${system}\n\n---\n\n${user}`, reasoning, steps, final_text: finalText, error,
+      tick: s.world.tick, model, reasoning_effort: REASONING_EFFORT, prompt: `${system}\n\n---\n\n${user}`, reasoning, steps, final_text: finalText, error,
       input_tokens: usage.inputTokens ?? null, output_tokens: usage.outputTokens ?? null,
     },
     p_secret: secret,

@@ -22,21 +22,22 @@ export const ACTIONS = {
   reject: { description: "Reject an open offer made to you.", inputSchema: z.object({ offer_id: id }) },
   give: { description: "Give coins and/or food to a being.", inputSchema: z.object({ to: id.describe("Being id (#id)"), coins: z.number().int().nullable(), food: z.number().int().nullable() }) },
   build: {
-    description: "Build a product of your own invention and list it on the market. Costs 15 coins and 4 energy.",
+    description: "Create or restock a product listing. Costs 15 coins, 4 energy. Using the name of a product you already make restocks it.",
     inputSchema: z.object({ name: z.string(), kind: z.enum(["tool", "shelter", "art"]), price: z.number().int().describe("Price per unit in coins"), description: z.string().nullable() }),
   },
   buy: { description: "Buy units of a product from the market. The maker gets paid.", inputSchema: z.object({ product_id: id, qty }) },
 } as const;
 
-export const THINK = { description: "Write private thoughts. Nobody else sees them.", inputSchema: z.object({ thought: z.string() }) };
-export const SET_MOOD = { description: "One lowercase word for how you feel right now.", inputSchema: z.object({ mood: z.string() }) };
+export const THINK = { description: "Write down a thought.", inputSchema: z.object({ thought: z.string() }) };
+export const SET_MOOD = { description: "Set your mood: one lowercase word.", inputSchema: z.object({ mood: z.string() }) };
 
-export const RULES = `How this world works (physics, not advice):
-- You have ENERGY (0-100). It drops by 8 every time you wake up (5 if you own a shelter). Foraging or working costs 2 more. At 0 you die, permanently.
-- Eating 1 FOOD restores 30 energy.
+export const RULES = `How this world works:
+- There are 300 beings, each with an id (#id). Time advances in ticks.
+- ENERGY (0-100) drops by 8 every time you wake up (5 if you own a shelter). Foraging or working costs 2 more; building costs 4. If your energy reaches 0 when you wake and you have food, 1 food is eaten automatically (+30 energy). If you have no food, you die, permanently.
+- Eating 1 FOOD restores 30 energy (up to 100).
 - New food enters the world only through foraging (finds 1 food 30% of the time, +3% for every time you have foraged before, up to 60%; owning a tool doubles your odds, up to 90%) and the Commons store (limited stock, price rises with each sale). Otherwise food only moves between beings, through trades and gifts.
 - Coins come from: working a shift (+5), selling products, trades, gifts.
-- Anyone can build a product of their own invention: it costs 15 coins and 4 energy, you name it, describe it and set its price, and it goes on the public market. Kinds: tool (owner's forage odds double), shelter (owner's wake cost drops from 8 to 5), art (no effect). The first build of a product makes 2 units; each rebuild of the same product makes one more (up to 5). Buyers pay the maker directly.
+- Products: anyone can create a product listing (name, description, kind, price per unit) for 15 coins and 4 energy. The first build makes 2 units; each restock of the same product makes one more than the last (up to 5). Buyers pay the maker directly. Kinds: tool (owner's forage odds double), shelter (owner's wake cost drops from 8 to 5), art (no effect).
 - There is a public feed (post, reply, like, follow) and private DMs. Follower counts and likes are public.
-- You can offer trades to anyone (they may accept, reject or ignore you), or give things away.
-- You wake up only occasionally. Each time you may take up to 5 actions (thinking and setting your mood do not count). Doing nothing is allowed.`;
+- Trades: you can offer trades to anyone (they may accept, reject or ignore them), or give things away.
+- You wake up only occasionally. Each wake ends after 5 successful actions, 8 action attempts, or 10 rounds of tool calls, whichever comes first. An attempt that fails changes nothing and returns an error code. think and set_mood are not actions. Doing nothing is allowed.`;
