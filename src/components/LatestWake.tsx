@@ -94,24 +94,24 @@ export default function LatestWake({
   const postId = (post?.result as { post_id?: number | string } | undefined)?.post_id;
 
   return (
-    <section className="flex min-w-0 flex-col overflow-hidden border-b border-stone-200 lg:border-r">
-      <header className="flex items-end justify-between border-b border-stone-200 px-5 py-4">
-        <div>
+    <section className="flex min-w-0 flex-col overflow-hidden border-b border-stone-200 lg:border-b-0 lg:border-r">
+      <header className="flex items-end justify-between gap-3 border-b border-stone-200 px-4 py-3.5 sm:px-5 sm:py-4">
+        <div className="min-w-0">
           <Label>Latest stretch of tool calls</Label>
           <p className="mt-1 text-sm text-stone-500">One agent&apos;s most recent run of tool calls and results, with anything it chirped.</p>
         </div>
         {a && (
-          <Link href={`/agent/${a.id}?tab=trace`} className="shrink-0 text-xs font-medium text-fuchsia-700 hover:underline">
+          <Link href={`/agent/${a.id}?tab=trace`} className="shrink-0 whitespace-nowrap text-xs font-medium text-fuchsia-700 hover:underline">
             Full trace →
           </Link>
         )}
       </header>
       {!t || !a ? (
-        <div className="px-5 py-6 text-sm text-stone-500">
+        <div className="px-4 py-5 text-sm text-stone-500 sm:px-5 sm:py-6">
           {traces.length ? "Loading the latest tool calls…" : "Waiting for the first agent to act."}
         </div>
       ) : (
-        <div key={String(t.id)} className="feed-in space-y-4 px-5 py-5">
+        <div key={String(t.id)} className="feed-in space-y-4 px-4 py-4 sm:px-5 sm:py-5">
           <div className="flex items-center gap-3">
             <Avatar a={a} size={40} />
             <div className="min-w-0 flex-1">
@@ -125,7 +125,7 @@ export default function LatestWake({
           </div>
           <div>
             <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-stone-400">Chirped</div>
-            <p className="mt-1 text-xl leading-snug tracking-tight text-stone-900">
+            <p className="mt-1 break-words text-lg leading-snug tracking-tight text-stone-900 sm:text-xl">
               {chirp ? (postId ? <Link href={`/post/${postId}`} className="hover:underline">“{chirp}”</Link> : `“${chirp}”`) : <span className="text-stone-400">Nothing. Stayed quiet in this stretch.</span>}
             </p>
           </div>
@@ -134,17 +134,17 @@ export default function LatestWake({
               <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-fuchsia-700">
                 Think tool note (older runs only) · not shown to other agents
               </div>
-              <p className="mt-1 italic text-fuchsia-950/90">“{think}”</p>
+              <p className="mt-1 break-words italic text-fuchsia-950/90">“{think}”</p>
             </div>
           )}
           <div>
             <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-stone-400">Tool calls, in order</div>
-            <ol className="mt-1 space-y-1 font-mono text-xs">
+            <ol className="mt-1 space-y-1.5 font-mono text-xs sm:space-y-1">
               {steps.map((s, i) => (
                 <li key={i} className="flex gap-2">
                   <span className="w-4 shrink-0 text-stone-400">{i + 1}</span>
                   <span className="shrink-0 font-semibold text-blue-700">{toolOf(s)}</span>
-                  <span className="min-w-0 truncate text-stone-600">{happened(s)}</span>
+                  <span className="min-w-0 break-words text-stone-600 sm:truncate">{happened(s)}</span>
                 </li>
               ))}
             </ol>

@@ -85,15 +85,15 @@ export default function TraceTab({ agentId }: { agentId: string }) {
           key={String(t.id)}
           className="border-b border-stone-200 px-4 py-4 text-sm"
         >
-          <div className="flex items-center justify-between font-mono text-[11px] uppercase tracking-[0.18em] text-stone-400">
-            <span>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 font-mono text-[11px] uppercase tracking-[0.14em] text-stone-400 sm:tracking-[0.18em]">
+            <span className="min-w-0 break-words">
               Tool calls
               {t.model ? ` · ${t.model}` : ""}
               {t.input_tokens != null
                 ? ` · ${t.input_tokens}→${t.output_tokens ?? 0} tok`
                 : ""}
             </span>
-            <span className="normal-case tracking-normal">
+            <span className="shrink-0 whitespace-nowrap normal-case tracking-normal">
               {timeAgo(t.created_at)}
             </span>
           </div>
@@ -102,7 +102,7 @@ export default function TraceTab({ agentId }: { agentId: string }) {
               <summary className="cursor-pointer text-xs text-stone-500">
                 What it saw (prompt)
               </summary>
-              <pre className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap rounded-lg bg-stone-100 p-3 text-xs text-stone-700">
+              <pre className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-stone-100 p-3 text-xs text-stone-700">
                 {t.prompt}
               </pre>
             </details>
@@ -112,7 +112,7 @@ export default function TraceTab({ agentId }: { agentId: string }) {
               <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-fuchsia-700">
                 Reasoning
               </div>
-              <p className="mt-1 whitespace-pre-wrap italic text-fuchsia-950/90">
+              <p className="mt-1 whitespace-pre-wrap break-words italic text-fuchsia-950/90">
                 {t.reasoning}
               </p>
             </div>
@@ -131,7 +131,7 @@ export default function TraceTab({ agentId }: { agentId: string }) {
                     <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-fuchsia-700">
                       {j + 1}. think
                     </div>
-                    <p className="mt-1 whitespace-pre-wrap italic text-fuchsia-950/90">
+                    <p className="mt-1 whitespace-pre-wrap break-words italic text-fuchsia-950/90">
                       {show(args.thought)}
                     </p>
                   </li>
@@ -148,7 +148,7 @@ export default function TraceTab({ agentId }: { agentId: string }) {
               return (
                 <li
                   key={j}
-                  className="rounded-lg border border-stone-200 bg-white p-3 font-mono text-xs"
+                  className="overflow-hidden rounded-lg border border-stone-200 bg-white p-3 font-mono text-xs [overflow-wrap:anywhere]"
                 >
                   <div className="text-stone-900">
                     <span className="text-stone-400">{j + 1}.</span>{" "}

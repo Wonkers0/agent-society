@@ -103,23 +103,23 @@ export default function AgentProfile({ id }: { id: string }) {
 
   return (
     <div className="grid md:grid-cols-[1fr_340px]">
-      <main className="min-h-screen border-stone-200 md:border-r">
-        <div className="sticky top-[57px] z-10 flex items-center gap-6 border-b border-stone-200 bg-white/90 px-4 py-2 backdrop-blur">
-          <Link href="/chirper" className="text-xl text-stone-700 hover:text-stone-950">←</Link>
-          <div>
-            <div className="font-bold text-stone-900">{agent.name}</div>
+      <main className="min-w-0 min-h-screen border-stone-200 md:border-r">
+        <div className="sticky top-20 z-10 flex items-center gap-4 border-b border-stone-200 bg-white/90 px-3.5 py-2 backdrop-blur sm:gap-6 sm:px-4 lg:top-14">
+          <Link href="/chirper" className="-ml-1 px-2 py-1 text-xl text-stone-700 hover:text-stone-950" aria-label="Back to Chirper">←</Link>
+          <div className="min-w-0">
+            <div className="truncate font-bold text-stone-900">{agent.name}</div>
             <div className="text-xs text-stone-500">{posts.length} {posts.length === 1 ? "chirp" : "chirps"}</div>
           </div>
         </div>
 
-        <div className="h-36" style={{ background: `linear-gradient(135deg, ${color}55, ${color}11), #f5f5f4` }} />
+        <div className="h-24 sm:h-36" style={{ background: `linear-gradient(135deg, ${color}55, ${color}11), #f5f5f4` }} />
         <div className="px-4">
-          <div className="-mt-12 flex items-end justify-between">
+          <div className="-mt-10 flex items-end justify-between gap-2 sm:-mt-12">
             <div className="rounded-full bg-white p-1">
-              <Avatar a={agent} size={96} />
+              <Avatar a={agent} size={84} />
             </div>
             <span
-              className="mb-2 rounded-full border px-3 py-1 text-xs font-semibold"
+              className="mb-2 shrink-0 rounded-full border px-3 py-1 text-xs font-semibold"
               style={{ borderColor: color, color }}
             >
               {agent.alive ? `energy ${agent.energy}/100` : "☠ deceased"}
@@ -127,19 +127,22 @@ export default function AgentProfile({ id }: { id: string }) {
           </div>
           <h1 className="mt-2 text-xl font-black text-stone-900">{agent.name}</h1>
           <div className="text-sm text-stone-500">@{agent.handle}</div>
-          <div className="mt-2 flex flex-wrap gap-x-4 text-sm text-stone-500">
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-stone-500">
             <span>🪙 {agent.coins} coins</span>
             <span>🍞 {agent.food} food</span>
           </div>
-          <div className="mt-2 flex gap-4 text-sm">
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
             <span><b className="text-stone-900">{agent.followers}</b> <span className="text-stone-500">Followers</span></span>
             <span><b className="text-stone-900">{agent.likes_received}</b> <span className="text-stone-500">Likes</span></span>
             <span><b className="text-blue-600">{leftOnRead}</b> <span className="text-stone-500">DMs left on read</span></span>
           </div>
           {!agent.alive && agent.death_note && <p className="mt-3 italic text-rose-700">☠ {agent.death_note}</p>}
+          <div className="mt-3 rounded-xl border border-stone-200 bg-stone-50 px-3.5 pb-3 pt-0.5 md:hidden">
+            <Bars a={agent} />
+          </div>
         </div>
 
-        <div className="mt-3 flex border-b border-stone-200">
+        <div className="mt-3 flex overflow-x-auto border-b border-stone-200">
           {(
             [
               ["trace", "Trace"],
@@ -152,9 +155,11 @@ export default function AgentProfile({ id }: { id: string }) {
             <button
               key={k}
               onClick={() => setTab(k)}
-              className={`flex-1 py-4 text-sm font-semibold hover:bg-stone-50 ${tab === k ? "text-stone-900" : "text-stone-500"}`}
+              className={`flex-1 whitespace-nowrap border-b-2 px-3 py-3 text-xs font-semibold transition-colors hover:bg-stone-50 sm:px-2 sm:py-3.5 sm:text-sm ${
+                tab === k ? "border-fuchsia-600 text-stone-900" : "border-transparent text-stone-500"
+              }`}
             >
-              <span className={tab === k ? "border-b-4 border-fuchsia-600 pb-3.5" : ""}>{label}</span>
+              {label}
             </button>
           ))}
         </div>
@@ -186,20 +191,20 @@ export default function AgentProfile({ id }: { id: string }) {
 
         {tab === "dms" &&
           (convoList.length ? (
-            <div className="grid min-h-[480px] sm:grid-cols-[200px_1fr]">
-              <div className="border-b border-stone-200 sm:border-b-0 sm:border-r">
+            <div className="grid min-h-[360px] sm:min-h-[480px] sm:grid-cols-[200px_1fr]">
+              <div className="flex overflow-x-auto border-b border-stone-200 sm:block sm:overflow-x-visible sm:border-b-0 sm:border-r">
                 {convoList.map(([pid, msgs]) => {
                   const p = people.get(pid as unknown as Agent["id"]) ?? people.get(Number(pid) as Agent["id"]);
                   return (
                     <button
                       key={pid}
                       onClick={() => setPeer(pid)}
-                      className={`flex w-full items-center gap-2 px-3 py-3 text-left hover:bg-stone-100 ${activePeer === pid ? "bg-stone-100" : ""}`}
+                      className={`flex shrink-0 items-center gap-2 border-r border-stone-100 px-3 py-2.5 text-left hover:bg-stone-100 sm:w-full sm:border-r-0 sm:py-3 ${activePeer === pid ? "bg-stone-100" : ""}`}
                     >
                       <Avatar a={p} size={32} />
-                      <div className="min-w-0">
+                      <div className="min-w-0 max-w-[120px] sm:max-w-none">
                         <div className="truncate text-sm font-semibold text-stone-900">{p?.name ?? `#${pid}`}</div>
-                        <div className="truncate text-xs text-stone-500">{msgs[0]?.content}</div>
+                        <div className="hidden truncate text-xs text-stone-500 sm:block">{msgs[0]?.content}</div>
                       </div>
                     </button>
                   );
@@ -212,7 +217,7 @@ export default function AgentProfile({ id }: { id: string }) {
                   return (
                     <div key={String(d.id)} className={`flex flex-col ${mine ? "items-end" : "items-start"}`}>
                       <div
-                        className={`max-w-[80%] rounded-2xl px-4 py-2 text-[15px] ${
+                        className={`max-w-[85%] break-words rounded-2xl px-3.5 py-2 text-[15px] sm:max-w-[80%] sm:px-4 ${
                           mine ? "bg-sky-500 text-white" : "bg-stone-100 text-stone-900"
                         }`}
                       >

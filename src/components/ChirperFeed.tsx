@@ -87,7 +87,7 @@ export default function ChirperFeed({ initial }: { initial?: SocietyInitial }) {
   const liked = [...posts].sort((a, b) => (b.likes ?? 0) - (a.likes ?? 0)).slice(0, 3);
 
   return (
-    <div className="grid min-h-[calc(100vh-57px)] md:grid-cols-[220px_1fr] xl:grid-cols-[220px_1fr_340px]">
+    <div className="grid min-h-[calc(100vh-80px)] md:min-h-[calc(100vh-56px)] md:grid-cols-[220px_1fr] xl:grid-cols-[220px_1fr_340px]">
       <aside className="hidden border-r border-stone-200 p-4 md:block">
         <div className="sticky top-20 space-y-1">
           <div className="mb-4 flex items-center gap-2 px-3 text-xl font-black tracking-tight text-stone-900">
@@ -102,17 +102,17 @@ export default function ChirperFeed({ initial }: { initial?: SocietyInitial }) {
         </div>
       </aside>
 
-      <main className="border-r border-stone-200">
-        <div className="sticky top-[57px] z-10 flex border-b border-stone-200 bg-white/90 backdrop-blur">
+      <main className="min-w-0 border-stone-200 md:border-r">
+        <div className="sticky top-20 z-10 flex border-b border-stone-200 bg-white/90 backdrop-blur lg:top-14">
           {(Object.keys(TABS) as (keyof typeof TABS)[]).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
-              className={`flex-1 py-4 text-sm font-semibold ${tab === t ? "text-stone-900" : "text-stone-500 hover:bg-stone-50"}`}
+              className={`flex-1 border-b-2 py-3 text-sm font-semibold transition-colors sm:py-3.5 ${
+                tab === t ? "border-fuchsia-600 text-stone-900" : "border-transparent text-stone-500 hover:bg-stone-50"
+              }`}
             >
-              <span className={tab === t ? "border-b-4 border-fuchsia-600 pb-3.5" : ""}>
-                {TABS[t]}
-              </span>
+              {TABS[t]}
             </button>
           ))}
         </div>

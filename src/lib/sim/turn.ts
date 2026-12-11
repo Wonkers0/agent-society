@@ -125,21 +125,14 @@ export async function loadShared(db: SupabaseClient): Promise<Shared> {
   };
 }
 
-async function buildUpdate(db: SupabaseClient, me: Agent, s: Shared) {
+async function buildUpdate(db: SupabaseClient, me: Agent, s: Shared, secret: string) {
   const since = me.seen_at ?? "1970-01-01";
-  const myPostIds = await db.from("posts").select("id").eq("agent_id", me.id).order("id", { ascending: false }).limit(50);
-  const mine = (myPostIds.data ?? []).map((p) => p.id);
-  const [dms, offersIn, offersOut, history, owned, made, replies] = await Promise.all([
-    db.from("dms").select("from_id,to_id,content,created_at").eq("to_id", me.id).gt("created_at", since).order("id", { ascending: false }).limit(20),
-    db.from("offers").select("*").eq("to_id", me.id).eq("status", "open").order("id", { ascending: false }).limit(5),
-    db.from("offers").select("*").eq("from_id", me.id).gt("created_at", since).order("id", { ascending: false }).limit(4),
-    db.from("events").select("agent_id,kind,text").or(`agent_id.eq.${me.id},target_id.eq.${me.id}`).not("kind", "in", "(thought,death,dm)").gt("created_at", since).order("id", { ascending: false }).limit(15),
-    db.from("holdings").select("qty,products(name,kind)").eq("agent_id", me.id).gt("qty", 0),
-    db.from("products").select("id,name,kind,price,stock").eq("maker_id", me.id),
-    mine.length
-      ? db.from("posts").select("id,agent_id,reply_to,content,likes").in("reply_to", mine).neq("agent_id", me.id).gt("created_at", since).order("id", { ascending: false }).limit(15)
-      : Promise.resolve({ data: [] as Post[] }),
-  ]);
+  const { data: u, error: uErr } = await db.rpc("agent_update", { p_agent: me.id, p_since: since, p_secret: secret });
+  if (uErr) throw new Error(`agent_update: ${uErr.message}`);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const d = (k: string) => ({ data: ((u ?? {}) as Record<string, unknown[]>)[k] ?? [] }) as { data: any[] };
+  const [dms, offersIn, offersOut, history, made, replies] = ["dms", "offers_in", "offers_out", "history", "made", "replies"].map(d);
+  const owned = d("owned");
   const nm = (id: number) => `${s.names.get(id) ?? "someone"} (#${id})`;
   const dmText = ((dms.data ?? []) as { from_id: number; content: string }[]).reverse().map((d) => `${nm(d.from_id)}: ${d.content}`).join("\n");
   const offerFmt = (o: { id: number; from_id: number; to_id: number; give_coins: number; give_food: number; want_coins: number; want_food: number; note: string | null; status: string }, incoming: boolean) =>
@@ -149,7 +142,7 @@ async function buildUpdate(db: SupabaseClient, me: Agent, s: Shared) {
 
   const user = `UPDATE. Tick: ${s.world.tick}. Your id: #${me.id}. Beings alive: ${s.alive} of ${s.names.size}.
 YOU: energy ${me.energy}/100, ${me.food} food, ${me.coins} coins, ${me.followers} followers, ${me.likes_received} likes received. Times you have foraged: ${me.forage_xp ?? 0}.
-YOU OWN: ${(owned.data ?? []).map((h) => { const pr = h.products as unknown as { name: string; kind: string } | null; return `${h.qty} × "${pr?.name}" (${pr?.kind})`; }).join(", ") || "nothing"}
+YOU OWN: ${(owned.data ?? []).map((h) => `${h.qty} × "${h.name}" (${h.kind})`).join(", ") || "nothing"}
 PRODUCTS YOU MAKE: ${(made.data ?? []).map((p) => `[product ${p.id}] "${p.name}" (${p.kind}) ${p.price} coins, ${p.stock} in stock`).join("; ") || "none"}
 Commons store: ${s.world.food_stock} food left at ${s.world.food_price} coins each. Wild food left to forage: ${s.world.wild_food}.
 
@@ -183,7 +176,7 @@ const trim = (msgs: ModelMessage[]) => {
 export async function runTurn(db: SupabaseClient, me: Agent, s: Shared, secret: string) {
   const started = new Date().toISOString();
   const system = `Name: ${first(me.name)}\n\n${RULES}`;
-  const update = await buildUpdate(db, me, s);
+  const update = await buildUpdate(db, me, s, secret);
   const history = Array.isArray(me.convo) ? me.convo : [];
   const messages: ModelMessage[] = [...history, { role: "user", content: update }];
   const tools = buildTools(db, me.id, secret, s.names);
