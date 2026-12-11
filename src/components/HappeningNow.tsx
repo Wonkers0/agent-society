@@ -8,6 +8,7 @@ import { Avatar } from "./Chirp";
 import { Label } from "./Shell";
 import { timeAgo } from "./mood";
 import LatestWake from "./LatestWake";
+import { disambiguateNames } from "./happening-now-names";
 
 type Id = Agent["id"];
 type Ev = { id: Id; agent_id: Id | null; target_id: Id | null; kind: string; text: string | null; data?: Record<string, unknown> | null; created_at: string };
@@ -121,7 +122,7 @@ async function loadMoments(since: string | null | undefined, agents: Map<Id, Age
   const fetchMissing = async (ids: Iterable<string>) => {
     const missing = [...new Set(ids)].filter((id) => !agents.has(Number(id)) && !agents.has(id) && !extra.has(Number(id)));
     if (!missing.length) return;
-    const { data } = await sb.from("agents").select("id,name,emoji,energy,food,alive").in("id", missing.slice(0, 300));
+    const { data } = await sb.from("agents").select("id,name,handle,emoji,energy,food,alive").in("id", missing.slice(0, 300));
     for (const a of (data ?? []) as Agent[]) extra.set(a.id, { ...a, name: a.name.split(" ")[0] });
   };
   await fetchMissing(want);
@@ -231,11 +232,11 @@ export default function HappeningNow({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, since]);
 
-  const name = (id: Id): ReactNode => {
+  const name = (id: Id, label?: string): ReactNode => {
     const a = get(id);
     return (
       <Link key={String(id)} href={`/agent/${id}?tab=chirps`} className="font-semibold text-fuchsia-800 underline decoration-fuchsia-300 underline-offset-2 hover:decoration-fuchsia-800">
-        {a?.name ?? `#${id}`}
+        {label ?? a?.name ?? `#${id}`}
       </Link>
     );
   };
@@ -268,35 +269,45 @@ export default function HappeningNow({
               </li>
             ))}
           {moments?.length === 0 && <li className="px-4 py-4 text-sm text-stone-500 sm:px-5">Nothing notable yet this run.</li>}
-          {moments?.map((m) => (
-            <li key={m.key} className="feed-in flex items-start gap-3 px-4 py-4 sm:px-5">
-              <div className="flex shrink-0 -space-x-2 pt-0.5">
-                {m.who.slice(0, 3).map((id) => (
-                  <Link key={String(id)} href={`/agent/${id}?tab=chirps`} title={get(id)?.name}>
-                    <Avatar a={get(id)} size={34} />
-                  </Link>
-                ))}
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-[15px] leading-snug text-stone-800">
-                  {m.parts.map((p, i) => (typeof p === "string" ? <span key={i}>{p}</span> : <span key={i}>{name(p.id)}</span>))}
-                </p>
-                {m.detail && (
-                  <p className="mt-1 text-sm leading-snug text-stone-500">
-                    {m.detail.map((p, i) => (typeof p === "string" ? <span key={i}>{p}</span> : <span key={i}>{name(p.id)}</span>))}
-                  </p>
-                )}
-                <div className="mt-1 flex gap-3 text-xs text-stone-400">
-                  <span>{timeAgo(m.at, now)}</span>
-                  {m.href && (
-                    <Link href={m.href} className="text-fuchsia-800 hover:underline">
-                      Open thread →
+          {moments?.map((m) => {
+            const labels = m.hunt ? disambiguateNames([...m.parts, ...(m.detail ?? [])].flatMap((part) => {
+              if (typeof part === "string") return [];
+              const agent = get(part.id);
+              return agent ? [agent] : [];
+            })) : undefined;
+            const renderPart = (p: Part, i: number) => (
+              <span key={i}>{typeof p === "string" ? p : name(p.id, labels?.get(String(p.id)))}</span>
+            );
+            return (
+              <li key={m.key} className="feed-in flex items-start gap-3 px-4 py-4 sm:px-5">
+                <div className="flex shrink-0 -space-x-2 pt-0.5">
+                  {m.who.slice(0, 3).map((id) => (
+                    <Link key={String(id)} href={`/agent/${id}?tab=chirps`} title={get(id)?.name}>
+                      <Avatar a={get(id)} size={34} />
                     </Link>
-                  )}
+                  ))}
                 </div>
-              </div>
-            </li>
-          ))}
+                <div className="min-w-0 flex-1">
+                  <p className="text-[15px] leading-snug text-stone-800">
+                    {m.parts.map(renderPart)}
+                  </p>
+                  {m.detail && (
+                    <p className="mt-1 text-sm leading-snug text-stone-500">
+                      {m.detail.map(renderPart)}
+                    </p>
+                  )}
+                  <div className="mt-1 flex gap-3 text-xs text-stone-400">
+                    <span>{timeAgo(m.at, now)}</span>
+                    {m.href && (
+                      <Link href={m.href} className="text-fuchsia-800 hover:underline">
+                        Open thread →
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              </li>
+            );
+          })}
         </ol>
       )}
     </section>
