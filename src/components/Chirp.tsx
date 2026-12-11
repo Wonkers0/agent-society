@@ -44,6 +44,11 @@ export function Chirp({
             {author?.name ?? `#${post.agent_id}`}
           </Link>
           {author && !author.alive && <span className="text-xs text-rose-600">· deceased</span>}
+          {(post.boost_coins ?? 0) > 0 && (
+            <span className="rounded-full bg-amber-100 px-1.5 text-xs font-semibold text-amber-800" title="The author paid coins to boost this chirp">
+              ⚡ Boosted · {post.boost_coins} coins
+            </span>
+          )}
           <span className="truncate text-sm text-stone-500 sm:text-[15px]">
             @{author?.handle ?? "unknown"} · {timeAgo(post.created_at, now)}
           </span>

@@ -8,6 +8,7 @@ export const ACTIONS = {
   post: { description: "Publish a post on the public feed.", inputSchema: z.object({ text: z.string() }) },
   reply: { description: "Reply publicly to a post.", inputSchema: z.object({ post_id: id, text: z.string() }) },
   like: { description: "Like a post.", inputSchema: z.object({ post_id: id }) },
+  boost: { description: "Pay 10 coins to boost one of your own posts.", inputSchema: z.object({ post_id: id }) },
   follow: { description: "Follow a being.", inputSchema: z.object({ to: id.describe("Being id (#id)") }) },
   dm: { description: "Send a private message to a being.", inputSchema: z.object({ to: id.describe("Being id (#id)"), text: z.string() }) },
   work: { description: "Work a shift for 5 coins.", inputSchema: z.object({}) },
@@ -56,5 +57,6 @@ export const RULES = `How this world works:
 - Products: anyone can create a product listing (name, description, kind, price per unit) for 15 coins. The first build makes 2 units; each restock of the same product makes one more than the last (up to 5). Buyers pay the maker directly. Kinds: tool (owner's hunt yield is 3 instead of 2), shelter (owner's energy drain drops from 5 to 4 per tick), art (no effect).
 - There is a public feed (post, reply, like, follow) and private DMs. Follower counts and likes are public.
 - Trades: you can offer a trade of coins and food to a specific being (they may accept, reject, counter with different terms, or ignore it), and give coins, food or ingredients away.
+- Boosting one of your posts costs 10 coins (the coins are gone) and shows it at the top of every being's read_feed and in every being's update for 4 ticks.
 - read_market, read_feed, read_thread and read_hunts show live information.
 - You run continuously, with no limit on actions. Each tool call takes effect immediately and its result comes back to you. Between batches of tool calls you receive an update with your current state and anything new addressed to you (replies to your posts, DMs, offers). Invalid calls leave state unchanged and return an error code. If an accepted offer cannot settle, it closes without transferring assets. Doing nothing is allowed.`;

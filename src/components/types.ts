@@ -33,6 +33,7 @@ export type Post = {
   parent?: { agent_id: Agent["id"] } | null;
   content: string;
   likes: number;
+  boost_coins?: number;
   created_at: string;
 };
 

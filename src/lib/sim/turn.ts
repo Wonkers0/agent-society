@@ -22,8 +22,11 @@ export function buildTools(db: SupabaseClient, agentId: number, secret: string, 
     return `MARKET (in stock, newest first, up to 20):\n${fmtProducts(await readProducts(db, 20), names)}`;
   } });
   tools.read_feed = tool({ ...READS.read_feed, execute: async () => {
-    const { data } = await db.from("posts").select("id,agent_id,reply_to,content,likes").order("id", { ascending: false }).limit(20);
-    return fmtPosts((data ?? []).reverse(), names) || "(no posts yet)";
+    const [{ data }, boosted] = await Promise.all([
+      db.from("posts").select("id,agent_id,reply_to,content,likes").order("id", { ascending: false }).limit(20),
+      readBoosted(db),
+    ]);
+    return `${boosted ? `BOOSTED:\n${fmtPosts(boosted, names)}\n\n` : ""}${fmtPosts((data ?? []).reverse(), names) || "(no posts yet)"}`;
   } });
   tools.read_thread = tool({ ...READS.read_thread, execute: async ({ post_id }: { post_id: number }) => {
     const { data } = await db.from("posts").select("id,agent_id,reply_to,content,likes").or(`id.eq.${post_id},reply_to.eq.${post_id}`).order("id").limit(40);
@@ -117,6 +120,11 @@ type Agent = {
 type Post = { id: number; agent_id: number; reply_to: number | null; content: string; likes: number };
 type Product = { id: number; maker_id: number; name: string; description: string | null; kind: string; price: number; stock: number; sold: number };
 
+async function readBoosted(db: SupabaseClient): Promise<Post[] | null> {
+  const { data: w } = await db.from("world").select("tick").eq("id", 1).single();
+  const { data } = await db.from("posts").select("id,agent_id,reply_to,content,likes").gte("boosted_until_tick", w?.tick ?? 0).order("boost_coins", { ascending: false }).limit(5);
+  return data?.length ? data : null;
+}
 const fmtPosts = (posts: Post[], names: Map<number, string>) =>
   posts.map((p) => `[post ${p.id}] ${names.get(p.agent_id)} (#${p.agent_id})${p.reply_to ? ` replying to post ${p.reply_to}` : ""}: ${p.content} (${p.likes} likes)`).join("\n");
 const readProducts = async (db: SupabaseClient, n: number) =>
@@ -130,13 +138,15 @@ type Shared = {
   alive: number;
   names: Map<number, string>;
   richest: string;
+  boosted: string;
 };
 
 export async function loadShared(db: SupabaseClient): Promise<Shared> {
-  const [deaths, world, agents] = await Promise.all([
+  const [deaths, world, agents, boosted] = await Promise.all([
     db.from("agents").select("id,name,died_tick").eq("alive", false).order("died_at", { ascending: false }).limit(5),
     db.from("world").select("tick,food_price,food_stock,wild_food").eq("id", 1).single(),
     db.from("agents").select("id,name,alive,coins"),
+    readBoosted(db),
   ]);
   const names = new Map<number, string>();
   let alive = 0;
@@ -151,6 +161,7 @@ export async function loadShared(db: SupabaseClient): Promise<Shared> {
     names,
     richest: (agents.data ?? []).filter((a) => a.alive).sort((a, b) => b.coins - a.coins).slice(0, 10)
       .map((a, i) => `${i + 1}. ${first(a.name)} (#${a.id}): ${a.coins} coins`).join("\n"),
+    boosted: boosted ? fmtPosts(boosted, names) : "(none)",
   };
 }
 
@@ -192,6 +203,9 @@ ${(offersIn.data ?? []).map((o) => offerFmt(o, true)).join("\n") || "(none)"}
 
 YOUR OFFERS since your last update${cap("offers_out", 4)}:
 ${(offersOut.data ?? []).map((o) => offerFmt(o, false)).join("\n") || "(none)"}
+
+BOOSTED POSTS:
+${s.boosted}
 
 RECENT DEATHS:
 ${s.deaths}`;
