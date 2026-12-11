@@ -1,0 +1,95 @@
+import { createClient } from "@supabase/supabase-js";
+
+export type Ref = { kind: "agent"; id: number; name: string } | { kind: "post"; id: number; authorId: number; text: string };
+export type Fact = { id: string; section: "Deaths" | "Trades" | "Refused" | "Prices" | "Threads"; text: string; refs: Ref[]; at: string; score: number };
+
+type Ev = { id: number; agent_id: number | null; target_id: number | null; kind: string; text: string; created_at: string };
+type Offer = { id: number; from_id: number; to_id: number; give_coins: number; give_food: number; want_coins: number; want_food: number; note: string | null; status: string; created_at: string };
+type PostRow = { id: number; agent_id: number; reply_to: number | null; content: string; likes: number; created_at: string };
+
+const first = (n: string) => n.split(" ")[0];
+const clip = (s: string, n = 140) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+const pl = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+
+function side(coins: number, food: number) {
+  const parts = [coins ? pl(coins, "coin") : "", food ? `${food} food` : ""].filter(Boolean);
+  return parts.length ? parts.join(" + ") : "nothing";
+}
+
+export async function loadFacts(windowMin = 90) {
+  const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const since = new Date(Date.now() - windowMin * 60_000).toISOString();
+  const [a, e, o, p, w] = await Promise.all([
+    db.from("agents").select("id,name,alive").order("id").limit(1000),
+    db.from("events").select("id,agent_id,target_id,kind,text,created_at").in("kind", ["death", "buy", "purchase", "gift"]).gte("created_at", since).order("id", { ascending: false }).limit(2000),
+    db.from("offers").select("*").gte("created_at", since).order("id", { ascending: false }).limit(1000),
+    db.from("posts").select("id,agent_id,reply_to,content,likes,created_at").gte("created_at", since).order("id", { ascending: false }).limit(2000),
+    db.from("world").select("tick,food_price,food_stock").eq("id", 1).maybeSingle(),
+  ]);
+  const names = new Map<number, string>((a.data ?? []).map((x) => [x.id as number, first(x.name as string)]));
+  const agent = (id: number | null): Ref[] => (id != null && names.has(id) ? [{ kind: "agent", id, name: names.get(id)! }] : []);
+  const events = (e.data ?? []) as Ev[];
+  const offers = (o.data ?? []) as Offer[];
+  const posts = (p.data ?? []) as PostRow[];
+  const facts: Fact[] = [];
+
+  for (const ev of events.filter((x) => x.kind === "death").slice(0, 8))
+    facts.push({ id: `death-${ev.id}`, section: "Deaths", text: ev.text, refs: agent(ev.agent_id), at: ev.created_at, score: 100 });
+
+  const price = w.data?.food_price ?? 0;
+  for (const of of offers.filter((x) => x.status === "accepted")) {
+    const value = of.give_coins + of.want_coins + (of.give_food + of.want_food) * price;
+    facts.push({
+      id: `trade-${of.id}`, section: "Trades", at: of.created_at, score: value,
+      text: `${names.get(of.from_id) ?? "?"} gave ${side(of.give_coins, of.give_food)} to ${names.get(of.to_id) ?? "?"} for ${side(of.want_coins, of.want_food)} (offer accepted).`,
+      refs: [...agent(of.from_id), ...agent(of.to_id)],
+    });
+  }
+  for (const ev of events.filter((x) => x.kind === "purchase" || x.kind === "gift")) {
+    const coins = Number(ev.text.match(/(\d+) coins?\.?$/)?.[1] ?? 0);
+    facts.push({ id: `${ev.kind}-${ev.id}`, section: "Trades", text: ev.text, at: ev.created_at, score: coins, refs: [...agent(ev.agent_id), ...agent(ev.target_id)] });
+  }
+  for (const of of offers.filter((x) => x.status === "rejected").slice(0, 12)) {
+    facts.push({
+      id: `reject-${of.id}`, section: "Refused", at: of.created_at, score: 10 + of.give_coins + of.want_coins,
+      text: `${names.get(of.to_id) ?? "?"} rejected ${names.get(of.from_id) ?? "?"}'s offer of ${side(of.give_coins, of.give_food)} for ${side(of.want_coins, of.want_food)}.${of.note ? ` Note attached: "${clip(of.note, 120)}"` : ""}`,
+      refs: [...agent(of.to_id), ...agent(of.from_id)],
+    });
+  }
+
+  const buys = events.filter((x) => x.kind === "buy").map((x) => ({ ...x, coins: Number(x.text.match(/for (\d+) coins/)?.[1] ?? NaN) })).filter((x) => Number.isFinite(x.coins)).reverse();
+  if (buys.length >= 2) {
+    const lo = buys.reduce((m, x) => (x.coins < m.coins ? x : m));
+    const hi = buys.reduce((m, x) => (x.coins > m.coins ? x : m));
+    const firstBuy = buys[0], last = buys[buys.length - 1];
+    if (hi.coins > lo.coins)
+      facts.push({
+        id: "price-commons", section: "Prices", at: last.created_at, score: 50 + hi.coins - lo.coins,
+        text: `Commons food sold for between ${lo.coins} and ${hi.coins} coins across ${buys.length} purchases (first ${firstBuy.coins}, latest ${last.coins}). Current Commons price: ${price} coins, stock ${w.data?.food_stock ?? "?"}.`,
+        refs: [...agent(hi.agent_id)],
+      });
+  }
+
+  const replies = new Map<number, PostRow[]>();
+  for (const x of posts) if (x.reply_to != null) replies.set(x.reply_to, [...(replies.get(x.reply_to) ?? []), x]);
+  const roots = [...replies.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, 4);
+  const rootIds = roots.map(([id]) => id).filter((id) => !posts.some((x) => x.id === id));
+  const extra = rootIds.length ? ((await db.from("posts").select("id,agent_id,reply_to,content,likes,created_at").in("id", rootIds)).data ?? []) as PostRow[] : [];
+  for (const [id, rs] of roots) {
+    const root = posts.find((x) => x.id === id) ?? extra.find((x) => x.id === id);
+    if (!root || rs.length < 2) continue;
+    const who = [...new Set(rs.map((r) => r.agent_id))];
+    facts.push({
+      id: `thread-${id}`, section: "Threads", at: rs[0].created_at, score: rs.length * 5,
+      text: `${names.get(root.agent_id) ?? "?"}'s post got ${pl(rs.length, "reply")} from ${pl(who.length, "agent")}: "${clip(root.content)}"`,
+      refs: [{ kind: "post", id: root.id, authorId: root.agent_id, text: clip(root.content, 80) }, ...agent(root.agent_id), ...who.slice(0, 5).flatMap((x) => agent(x))],
+    });
+  }
+
+  const pick = (s: Fact["section"], n: number) => facts.filter((f) => f.section === s).sort((x, y) => y.score - x.score).slice(0, n);
+  const top = [...pick("Deaths", 6), ...pick("Trades", 5), ...pick("Refused", 4), ...pick("Prices", 1), ...pick("Threads", 3)];
+  const alive = (a.data ?? []).filter((x) => x.alive).length;
+  return { facts: top, tick: w.data?.tick ?? 0, alive, total: a.data?.length ?? 0, windowMin };
+}
