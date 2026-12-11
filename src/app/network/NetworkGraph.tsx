@@ -3,21 +3,33 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
-import { interactionTypes, layout, width, type Graph, type Kind } from "./graph";
+import { defaultFilter, filterGraph, interactionTypes, layout, width, type ConnectionFilter, type Graph, type Kind } from "./graph";
 import { huntLimit, interactionLimit, loadNetwork } from "./load";
 
 const kinds = Object.keys(interactionTypes) as Kind[];
 const number = new Intl.NumberFormat("en-US");
 const refreshMs = 10_000;
 
+function networkView(graph: Graph | null, filter: ConnectionFilter, previous?: ReturnType<typeof layout>) {
+  const filtered = graph && filterGraph(graph, filter);
+  return { graph, filter, filtered, map: filtered ? layout(filtered, previous) : undefined };
+}
+
 export default function NetworkGraph({ initial }: { initial: Graph | null }) {
-  const [snapshot, setSnapshot] = useState(() => initial ? { graph: initial, map: layout(initial) } : null);
-  const { graph, map } = snapshot ?? {};
+  const [snapshot, setSnapshot] = useState(() => networkView(initial, defaultFilter));
+  const { graph, filter, filtered, map } = snapshot;
   const [failed, setFailed] = useState(!initial);
-  const [filter, setFilter] = useState<Kind | "all">("all");
   const [hovered, setHovered] = useState<number | null>(null);
   const [focused, setFocused] = useState<number | null>(null);
-  const highlighted = focused ?? hovered;
+  const focus = focused ?? hovered;
+  const point = focus === null ? undefined : map?.positions.get(focus);
+  const highlighted = point?.id;
+
+  function selectFilter(filter: ConnectionFilter) {
+    setHovered(null);
+    setFocused(null);
+    setSnapshot((current) => current.filter === filter ? current : networkView(current.graph, filter));
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -29,9 +41,9 @@ export default function NetworkGraph({ initial }: { initial: Graph | null }) {
       try {
         const next = await loadNetwork(supabaseBrowser(), controller.signal);
         if (cancelled) return;
-        setSnapshot((current) => JSON.stringify(current?.graph) === JSON.stringify(next)
+        setSnapshot((current) => JSON.stringify(current.graph) === JSON.stringify(next)
           ? current
-          : { graph: next, map: layout(next, current?.map) });
+          : networkView(next, current.filter, current.map));
         setFailed(false);
       } catch {
         if (!cancelled) setFailed(true);
@@ -58,9 +70,8 @@ export default function NetworkGraph({ initial }: { initial: Graph | null }) {
     }
     return { ...totals, all };
   }, [graph]);
-  const point = highlighted === null ? undefined : map?.positions.get(highlighted);
-  const dense = (graph?.agents.length ?? 0) > 100;
-  const edgeOpacity = (graph?.edges.length ?? 0) > 300 ? 0.25 : 0.48;
+  const dense = (filtered?.agents.length ?? 0) > 100;
+  const edgeOpacity = (filtered?.edges.length ?? 0) > 300 ? 0.25 : 0.48;
 
   return (
     <section aria-label="Interaction map" className="px-4 py-5 sm:px-6 sm:py-6">
@@ -80,7 +91,7 @@ export default function NetworkGraph({ initial }: { initial: Graph | null }) {
               key={kind}
               type="button"
               aria-pressed={filter === kind}
-              onClick={() => setFilter(kind)}
+              onClick={() => selectFilter(kind)}
               className={`flex items-center gap-2 border px-2.5 py-1.5 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 ${filter === kind
                 ? "border-stone-800 bg-stone-100 text-stone-900"
                 : "border-stone-200 text-stone-600 hover:border-stone-500"}`}
@@ -91,14 +102,11 @@ export default function NetworkGraph({ initial }: { initial: Graph | null }) {
             </button>
           ))}
         </div>
-        {graph && map && graph.agents.length > 0 ? (
-          <>
-            {counts[filter] === 0 && <p className="border-b border-stone-200 px-4 py-2 text-sm text-stone-600">No connections for this selection.</p>}
+        {filtered && map && filtered.agents.length > 0 ? (
             <div className="overflow-x-auto bg-[#fafaf9] [background-image:radial-gradient(#e7e5e4_1px,transparent_1px)] [background-size:16px_16px]">
               <svg viewBox={`0 0 ${width} ${map.height}`} className="block w-full min-w-[720px]" aria-label="Agent connections">
                 <g>
-                  {graph.edges.map(({ from, to, count, kind }) => {
-                    if (filter !== "all" && filter !== kind) return null;
+                  {filtered.edges.map(({ from, to, count, kind }) => {
                     const a = map.positions.get(from)!;
                     const b = map.positions.get(to)!;
                     const dx = b.x - a.x;
@@ -110,7 +118,7 @@ export default function NetworkGraph({ initial }: { initial: Graph | null }) {
                         d={`M ${a.x} ${a.y} Q ${(a.x + b.x) / 2 - dy * bend} ${(a.y + b.y) / 2 + dx * bend} ${b.x} ${b.y}`}
                         fill="none" stroke={interactionTypes[kind].color}
                         strokeWidth={1 + Math.min(7, Math.log2(count))}
-                        opacity={highlighted === null ? edgeOpacity : highlighted === from || highlighted === to ? 0.9 : 0.08}
+                        opacity={highlighted === undefined ? edgeOpacity : highlighted === from || highlighted === to ? 0.9 : 0.08}
                       >
                         <title>{`${a.name} ↔ ${b.name} · ${count} · ${interactionTypes[kind].label}`}</title>
                       </path>
@@ -129,7 +137,7 @@ export default function NetworkGraph({ initial }: { initial: Graph | null }) {
                       <circle cx={x} cy={y} r={radius} fill="#292524"
                         stroke={active ? "#2563eb" : "white"} strokeWidth={active ? 3 : 1.5} />
                       {!active && map.labeled.has(id) && (
-                        <text x={x} y={y - radius - 4} textAnchor="middle" fill="#292524" stroke="#fafaf9"
+                        <text x={x} y={y - (dense ? 11 : 17)} textAnchor="middle" fill="#292524" stroke="#fafaf9"
                           strokeWidth="3" paintOrder="stroke" className="pointer-events-none text-[10px] font-medium">
                           {name}
                         </text>
@@ -146,15 +154,15 @@ export default function NetworkGraph({ initial }: { initial: Graph | null }) {
                 )}
               </svg>
             </div>
-          </>
         ) : (
           <div className="grid min-h-64 place-items-center px-4 text-center text-sm text-stone-600">
-            {graph ? "No connections in this sample." : failed ? "The interaction map is temporarily unavailable." : "Loading agent connections…"}
+            {graph ? (graph.agents.length ? "No connections for this selection." : "No connections in this sample.")
+              : failed ? "The interaction map is temporarily unavailable." : "Loading agent connections…"}
           </div>
         )}
         <footer className="border-t border-stone-200 px-4 py-3 text-xs leading-5 text-stone-600">
-          {graph && (
-            <p className="font-medium">{number.format(graph.agents.length)} connected · {number.format(graph.agentCount - graph.agents.length)} without connections in this sample</p>
+          {filtered && (
+            <p className="font-medium">{number.format(filtered.agents.length)} connected · {number.format(filtered.agentCount - filtered.agents.length)} without connections for this selection</p>
           )}
           <p>Thicker lines indicate more interactions. The map uses up to the latest {interactionLimit} records per type, with up to {interactionLimit} partner pairs from the latest {huntLimit} hunts.</p>
         </footer>

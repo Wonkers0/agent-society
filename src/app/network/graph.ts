@@ -10,6 +10,8 @@ export const interactionTypes = {
 } as const;
 
 export type Kind = keyof typeof interactionTypes;
+export type ConnectionFilter = Kind | "all";
+export const defaultFilter: ConnectionFilter = "gift";
 export type Agent = { id: number; name: string };
 export type Interaction = { from: number; to: number; kind: Kind };
 export type Edge = Interaction & { count: number };
@@ -53,11 +55,19 @@ export function aggregate(agents: Agent[], interactions: Interaction[], agentCou
   };
 }
 
+export function filterGraph(graph: Graph, filter: ConnectionFilter): Graph {
+  if (filter === "all") return graph;
+  const edges = graph.edges.filter(({ kind }) => kind === filter);
+  const connected = new Set(edges.flatMap(({ from, to }) => [from, to]));
+  return { ...graph, edges, agents: graph.agents.filter(({ id }) => connected.has(id)) };
+}
+
 export const width = 1000;
 const plotHeight = 400;
 const steps = 32;
 const margin = 30;
 const maxDrift = 36;
+const hubLabelLimit = 5;
 const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 type Position = Agent & { x: number; y: number };
 type Layout = {
@@ -77,6 +87,7 @@ function visibleLabels(positions: Map<number, Position>, ranked: number[]) {
     if (boxes.some((box) => Math.abs(box.y - y) < 20 && Math.abs(box.x - x) < box.halfWidth + halfWidth)) continue;
     boxes.push({ x, y, halfWidth });
     labeled.add(id);
+    if (labeled.size === hubLabelLimit) break;
   }
   return labeled;
 }
@@ -97,7 +108,7 @@ export function layout({ agents, edges }: Graph, previous?: Layout): Layout {
   const topology = [...pairs.keys()].join(";");
   const ranked = [...degree.keys()].sort((a, b) =>
     degree.get(b)! - degree.get(a)! || activity.get(b)! - activity.get(a)! || a - b,
-  ).slice(0, 14);
+  );
   const result = (positions: Map<number, Position>) => ({
     topology, activity, height: plotHeight, labeled: visibleLabels(positions, ranked), positions,
   });

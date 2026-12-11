@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { aggregate, huntInteractions, layout } from "./graph.ts";
+import { aggregate, defaultFilter, filterGraph, huntInteractions, layout } from "./graph.ts";
 
 test("counts connections in both directions separately by type, without self or missing-agent links", () => {
   const graph = aggregate(
@@ -59,12 +59,30 @@ test("uses the full agent count without plotting agents absent from the interact
   assert.equal(layout(graph).height, layout(aggregate([], [], 1017)).height);
 });
 
+test("defaults to food and coin gifts and ranks only agents connected by the selected filter", () => {
+  const agents = Array.from({ length: 8 }, (_, i) => ({ id: i + 1, name: `Agent${i + 1}` }));
+  const graph = aggregate(agents, [
+    ...[2, 3, 4, 5, 6, 7, 8].map((to) => ({ from: 1, to, kind: "dm" })),
+    { from: 4, to: 5, kind: "gift" },
+    { from: 4, to: 6, kind: "gift" },
+    { from: 7, to: 8, kind: "ingredientGift" },
+  ]);
+  const gifts = filterGraph(graph, defaultFilter);
+  assert.equal(defaultFilter, "gift");
+  assert.equal(gifts.agentCount, 8);
+  assert.deepEqual(gifts.agents.map(({ id }) => id), [4, 5, 6]);
+  assert.ok(gifts.edges.every(({ kind }) => kind === "gift"));
+  assert.equal([...layout(gifts).labeled][0], 4);
+  assert.equal([...layout(filterGraph(graph, "dm")).labeled][0], 1);
+  assert.equal(filterGraph(graph, "all"), graph);
+});
+
 test("lays out 1,000 connected agents and preserves positions when only edge weights change", () => {
   const agents = Array.from({ length: 1000 }, (_, id) => ({ id: id + 1, name: "Ada" }));
   const interactions = agents.slice(1).map(({ id }) => ({ from: id - 1, to: id, kind: "dm" }));
   const initial = layout(aggregate(agents, interactions));
   assert.equal(initial.positions.size, 1000);
-  assert.ok(initial.labeled.size > 0 && initial.labeled.size <= 14);
+  assert.ok(initial.labeled.size > 0 && initial.labeled.size <= 5);
   const labels = [...initial.labeled].map((id) => initial.positions.get(id));
   for (const [i, a] of labels.entries()) {
     assert.ok(labels.slice(i + 1).every((b) => Math.abs(a.y - b.y) >= 20 || Math.abs(a.x - b.x) >= 26));
