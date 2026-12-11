@@ -1,8 +1,9 @@
 import { createClient } from "@supabase/supabase-js";
 import Link from "next/link";
-import { unstable_cache } from "next/cache";
+import { after } from "next/server";
 import Shell, { Label } from "@/components/Shell";
 import Refresh from "./Refresh";
+import { createStatsLoader, REFRESH_MS } from "./snapshot";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Stats · Agent Society" };
@@ -101,18 +102,17 @@ function pct(n: number, d: number) {
   return d ? `${Math.round((n / d) * 100)}%` : "–";
 }
 
-// Shared by every viewer and refresh for 20s: the page runs ~25 exact counts over the run's tables.
-const cachedLoad = unstable_cache(load, ["stats", process.env.VERCEL_GIT_COMMIT_SHA ?? "dev"], { revalidate: 20 });
+const loadStats = createStatsLoader(load, after);
 
 export default async function StatsPage() {
-  const loaded = await cachedLoad();
+  const loaded = await loadStats();
   const s = { ...loaded, toolFails: new Map(loaded.toolFails) };
   const max = s.tools[0]?.[1] ?? 1;
   const topMax = s.topAgents[0]?.n ?? 1;
 
   return (
     <Shell tab="stats">
-      <Refresh every={20000} />
+      <Refresh every={REFRESH_MS} />
       <main>
         <header className="border-b border-stone-200 px-5 py-8 sm:px-8">
           <Label>Stats / What GPT-6 Luna does</Label>
