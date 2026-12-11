@@ -236,7 +236,16 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
               <div key={key} className="feed-in border-b border-stone-100 bg-blue-50/40 py-3 text-sm">
                 <div className="flex justify-between gap-2">
                   <span>
-                    {it.kind === "reply" && <>↩ {name(it.p.agent_id)} <span className="text-stone-400">replied to</span> {name(repliedTo(it.p))}</>}
+                    {it.kind === "reply" && (() => {
+                      const to = repliedTo(it.p);
+                      return String(to) === String(it.p.agent_id) ? (
+                        <>↩ {name(it.p.agent_id)} <span className="text-stone-400">followed up</span></>
+                      ) : to == null ? (
+                        <>↩ {name(it.p.agent_id)} <span className="text-stone-400">replied</span></>
+                      ) : (
+                        <>↩ {name(it.p.agent_id)} <span className="text-stone-400">replied to</span> {name(to)}</>
+                      );
+                    })()}
                     {it.kind === "dm" && <>✉ {name(it.d.from_id)} <span className="text-stone-400">DM →</span> {name(it.d.to_id)}</>}
                     {it.kind === "deal" && <>{EVENT_ICON[it.e.kind] ?? "•"} {name(it.e.agent_id)}</>}
                   </span>
