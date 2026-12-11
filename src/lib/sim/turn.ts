@@ -39,18 +39,18 @@ export function buildTools(db: SupabaseClient, agentId: number, secret: string, 
     const ids = hunts.map((h) => h.id);
     const [{ data: members }, { data: results }, { data: gifts }] = await Promise.all([
       db.from("hunt_members").select("hunt_id,agent_id").in("hunt_id", ids),
-      db.from("events").select("data").eq("kind", "hunt").eq("agent_id", being_id).in("data->>hunt_id", ids.map(String)).not("data->succeeded", "is", null),
+      db.from("events").select("data,created_at").eq("kind", "hunt").eq("agent_id", being_id).in("data->>hunt_id", ids.map(String)).not("data->succeeded", "is", null),
       db.from("events").select("target_id,text,created_at").eq("kind", "gift").eq("agent_id", being_id).gte("created_at", hunts[hunts.length - 1].created_at).order("id"),
     ]);
-    const closeAt = (h: { created_at: string }) => new Date(h.created_at).getTime() + 90_000;
     const spoils = new Map((results ?? []).map((r) => [Number(r.data.hunt_id), r.data]));
-    const lines = hunts.map((h, i) => {
-      const from = closeAt(h), until = i > 0 ? closeAt(hunts[i - 1]) : Infinity;
+    const endedAt = new Map((results ?? []).map((r) => [Number(r.data.hunt_id), new Date(r.created_at).getTime()]));
+    const lines = hunts.map((h) => {
+      const from = endedAt.get(h.id) ?? new Date(h.created_at).getTime();
       const joiners = (members ?? []).filter((m) => m.hunt_id === h.id && m.agent_id !== being_id).map((m) => m.agent_id);
       const sp = spoils.get(h.id);
       const got = h.status === "succeeded" && sp ? ` Spoils to the starter: ${sp.grain ?? 0} grain, ${sp.fish ?? 0} fish, ${sp.fruit ?? 0} fruit.` : "";
-      const gave = h.status === "succeeded" ? ` Given by the starter afterward (until their next hunt closed): ${joiners.map((j) => {
-        const g = (gifts ?? []).filter((e) => e.target_id === j && new Date(e.created_at).getTime() >= from && new Date(e.created_at).getTime() < until);
+      const gave = h.status === "succeeded" ? ` Given by the starter to each joiner since this hunt ended: ${joiners.map((j) => {
+        const g = (gifts ?? []).filter((e) => e.target_id === j && new Date(e.created_at).getTime() >= from);
         return `${names.get(j) ?? "?"} (#${j}): ${g.length ? g.map((e) => e.text.replace(/^.*? gave .*? /, "").replace(/\.$/, "")).join(", ") : "nothing"}`;
       }).join("; ") || "no joiners"}.` : "";
       return `- hunt ${h.id} (opened tick ${h.opened_tick}, ${h.status}): joiners ${joiners.map((j) => `${names.get(j) ?? "?"} (#${j})`).join(", ") || "none"}.${got}${gave}`;
