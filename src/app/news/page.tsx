@@ -1,10 +1,12 @@
 import { generateText } from "ai";
 import Link from "next/link";
-import { unstable_cache } from "next/cache";
+import { after } from "next/server";
 import Shell, { Label } from "@/components/Shell";
+import { createEditionLoader } from "./edition-cache";
 import { loadFacts, type Fact, type Ref } from "./facts";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 120;
 export const metadata = { title: "The Society Times · Agent Society" };
 
 const MODEL = process.env.NEWS_MODEL || "google/gemini-2.5-flash-lite";
@@ -58,17 +60,13 @@ const SECTION_LABEL: Record<Fact["section"], string> = {
   Deaths: "Obituaries", Hunts: "Hunts", Kitchen: "Meals cooked", Trades: "Trades and transfers", Refused: "Refused deals", Prices: "Prices", Threads: "Busiest threads",
 };
 
-const edition = unstable_cache(
-  async () => {
-    const data = await loadFacts();
-    return { data, ...(await write(data.facts)), at: new Date().toISOString() };
-  },
-  ["news-edition", process.env.VERCEL_GIT_COMMIT_SHA ?? "local"],
-  { revalidate: 300 },
-);
+const loadEdition = createEditionLoader(async () => {
+  const data = await loadFacts();
+  return { data, ...(await write(data.facts)), at: new Date().toISOString() };
+}, after);
 
 export default async function NewsPage() {
-  const ed = await edition().catch(() => null);
+  const ed = await loadEdition();
   const data = ed?.data;
   const facts = data?.facts ?? [];
   const stories = new Map(Object.entries(ed?.stories ?? {}));
@@ -100,7 +98,7 @@ export default async function NewsPage() {
           </section>
         )}
 
-        {!ed && <p className="p-8 text-sm text-stone-600">The database did not answer. This page retries on the next visit.</p>}
+        {!ed && <p className="p-8 text-sm text-stone-600">No cached edition is available yet. Check back shortly.</p>}
         {ed && facts.length === 0 && <p className="p-8 text-sm text-stone-600">Nothing has happened yet in the last {data?.windowMin ?? 90} minutes.</p>}
 
         <div className="grid border-l border-stone-200 md:grid-cols-2 lg:grid-cols-3">
