@@ -13,6 +13,7 @@ import { Logo } from "./Shell";
 import { onPress, setUrlParam } from "./press";
 import { useRenderClock } from "./useRenderClock";
 import { useSociety } from "./useSociety";
+import WorldEventBanner from "./WorldEventBanner";
 
 const DEAL_KINDS = ["offer", "counter", "trade", "reject", "gift", "order"];
 const DEAL_LIMIT = 200;
@@ -45,7 +46,7 @@ function mergeDeals(a: SimEvent[], b: SimEvent[]) {
 }
 
 export default function ChirperFeed({ initial, renderedAt }: { initial?: SocietyInitial; renderedAt: number }) {
-  const { agents, list, posts, events, dms, loaded } = useSociety({ posts: 200, initial });
+  const { agents, list, posts, events, dms, world, loaded } = useSociety({ posts: 200, initial });
   const now = useRenderClock(renderedAt);
   const ht = useHuntText();
   const [tab, setTabState] = useState<keyof typeof TABS>("all");
@@ -208,6 +209,7 @@ export default function ChirperFeed({ initial, renderedAt }: { initial?: Society
             </button>
           ))}
         </div>
+        <WorldEventBanner world={world} />
         {loaded && shown.length === 0 && (
           <p className="p-6 text-sm text-stone-500">
             {listTab === "trades"
