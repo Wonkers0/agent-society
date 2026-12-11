@@ -6,17 +6,6 @@ import Refresh from "./Refresh";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Stats · Agent Society" };
 
-type Step = { tool?: string; args?: Record<string, unknown>; result?: unknown };
-type TraceRow = { id: number; agent_id: number; steps: Step[] | null };
-
-const PAGE = 1000;
-
-function failed(result: unknown) {
-  if (!result || typeof result !== "object") return false;
-  const r = result as { ok?: boolean; error?: unknown };
-  return r.ok === false || r.error != null;
-}
-
 function tally(map: Map<string, number>, key: string, n = 1) {
   map.set(key, (map.get(key) ?? 0) + n);
 }
@@ -40,17 +29,10 @@ async function load() {
   const since: string = world?.started_at ?? "1970-01-01T00:00:00Z";
   const run = (q: any) => q.gte("created_at", since); // eslint-disable-line @typescript-eslint/no-explicit-any
 
-  const traces: TraceRow[] = [];
-  for (let after = 0; traces.length < 500000; ) {
-    const { data, error } = await db.from("traces").select("id,agent_id,steps").gte("created_at", since).gt("id", after).order("id").limit(PAGE);
-    if (error) throw new Error(error.message);
-    if (!data?.length) break;
-    traces.push(...(data as TraceRow[]));
-    if (data.length < PAGE) break;
-    after = data[data.length - 1].id;
-  }
-
-  const [agentTotal, deadTotal, deadRows, orders, openBuy, openSell, filledOrders, dms, offers, offersAccepted, offersRejected, offersOpen, gifts, posts, purchases, products] = await Promise.all([
+  const [toolRows, topRows, active, agentTotal, deadTotal, deadRows, orders, openBuy, openSell, filledOrders, dms, offers, offersAccepted, offersRejected, offersOpen, gifts, posts, purchases, products] = await Promise.all([
+    db.from("stats_tool_calls").select("tool,calls,failed").order("calls", { ascending: false }).limit(500),
+    db.from("stats_agent_tool_calls").select("agent_id,calls").order("calls", { ascending: false }).order("agent_id").limit(10),
+    count("stats_agent_tool_calls"),
     count("agents"),
     count("agents", (q) => q.eq("alive", false)),
     db.from("agents").select("id,name,died_at,death_note").eq("alive", false).order("died_at", { ascending: false, nullsFirst: false }).limit(200),
@@ -69,28 +51,24 @@ async function load() {
     count("products", run),
   ]);
 
+  if (toolRows.error) throw new Error(toolRows.error.message);
+  const toolList = (toolRows.data ?? []) as { tool: string | null; calls: number; failed: number }[];
   const tools = new Map<string, number>();
   const toolFails = new Map<string, number>();
-  const perAgent = new Map<string, number>();
-  let steps = 0;
-  let fails = 0;
-  for (const t of traces) {
-    for (const s of t.steps ?? []) {
-      const tool = s.tool ?? "(unknown)";
-      steps++;
-      tally(tools, tool);
-      tally(perAgent, String(t.agent_id));
-      if (failed(s.result)) { fails++; tally(toolFails, tool); }
-    }
+  for (const r of toolList) {
+    tally(tools, r.tool ?? "(unknown)", r.calls);
+    if (r.failed) tally(toolFails, r.tool ?? "(unknown)", r.failed);
   }
+  const steps = toolList.reduce((n, r) => n + r.calls, 0);
+  const fails = toolList.reduce((n, r) => n + r.failed, 0);
 
-  const top = sorted(perAgent).slice(0, 10);
-  const { data: topRows } = top.length ? await db.from("agents").select("id,name").in("id", top.map(([id]) => id)) : { data: [] };
-  const names = new Map((topRows ?? []).map((a) => [String(a.id), String(a.name).split(" ")[0]]));
+  const top = ((topRows.data ?? []) as { agent_id: number; calls: number }[]).map((r) => [String(r.agent_id), r.calls] as const);
+  const { data: nameRows } = top.length ? await db.from("agents").select("id,name").in("id", top.map(([id]) => id)) : { data: [] };
+  const names = new Map((nameRows ?? []).map((a) => [String(a.id), String(a.name).split(" ")[0]]));
   const dead = deadRows.data ?? [];
 
   return {
-    since, steps, fails, active: perAgent.size,
+    since, steps, fails, active,
     fills: (tools.get("fill_order") ?? 0) - (toolFails.get("fill_order") ?? 0),
     orders, openBuy, openSell, filledOrders,
     foodPrice: world?.food_price as number | undefined, foodStock: world?.food_stock as number | undefined,
