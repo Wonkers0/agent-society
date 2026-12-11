@@ -7,13 +7,14 @@ export type Snapshot = {
   food_supply: number;
 };
 
-export type StatsData = {
+export type StatsCore = {
   runStartedAt: string;
   history: Snapshot[];
   current: Snapshot;
   foodMode: "legacy" | "meals" | "unknown";
-  activity: ActivityPoint[];
 };
+
+export type StatsData = StatsCore & { activity: ActivityPoint[] };
 
 export type ActivityEvent = {
   kind: string;
@@ -92,7 +93,7 @@ export function measure(agents: AgentInventory[], legacy?: { commonsStock: numbe
   };
 }
 
-export function chartPoints(next: StatsData, previous?: { runStartedAt: string; points: Snapshot[] }) {
+export function chartPoints(next: StatsCore, previous?: { runStartedAt: string; points: Snapshot[] }) {
   // Once shared history exists, use it in place of browser observations.
   const history = next.history.length
     ? next.history

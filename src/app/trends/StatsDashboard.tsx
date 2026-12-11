@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { chartPoints, type ActivityPoint, type Snapshot, type StatsData } from "./metrics";
+import { Suspense, use, useEffect, useState } from "react";
+import { chartPoints, type ActivityPoint, type Snapshot, type StatsCore, type StatsData } from "./metrics";
 
 type Metric = Exclude<keyof Snapshot | keyof ActivityPoint, "captured_at">;
 type Series<Key extends Metric> = { key: Key; label?: string; color: string; dashed?: boolean };
@@ -23,12 +23,16 @@ const percent = new Intl.NumberFormat("en-US", { style: "percent", maximumFracti
 const format = (key: Metric, value: number) =>
   key === "top_10_share" ? percent.format(value) : key === "gini" ? value.toFixed(3) : integer.format(value);
 
-function withPoints(data: StatsData) {
+function withPoints(data: StatsCore) {
   return { ...data, points: chartPoints(data) };
 }
 
-export default function StatsDashboard({ initial }: { initial: StatsData | null }) {
+export default function StatsDashboard({ initial, initialActivity }: {
+  initial: StatsCore | null;
+  initialActivity: Promise<ActivityPoint[]> | null;
+}) {
   const [stats, setStats] = useState(() => initial && withPoints(initial));
+  const [activity, setActivity] = useState<ActivityPoint[] | null>(null);
   const [unavailable, setUnavailable] = useState(!initial);
 
   useEffect(() => {
@@ -39,9 +43,10 @@ export default function StatsDashboard({ initial }: { initial: StatsData | null 
       try {
         const response = await fetch("/trends/data", { signal: controller.signal, cache: "no-store" });
         if (!response.ok) throw new Error("Stats unavailable");
-        const next: StatsData = await response.json();
+        const { activity, ...next }: StatsData = await response.json();
         if (!controller.signal.aborted) {
           setStats((previous) => ({ ...next, points: chartPoints(next, previous ?? undefined) }));
+          setActivity(activity);
           setUnavailable(false);
         }
       } catch {
@@ -57,9 +62,6 @@ export default function StatsDashboard({ initial }: { initial: StatsData | null 
       clearTimeout(timer);
     };
   }, [initial]);
-
-  const activity = stats?.activity ?? [];
-  const totals = activity[activity.length - 1];
 
   return (
     <main aria-label="Society statistics">
@@ -88,31 +90,45 @@ export default function StatsDashboard({ initial }: { initial: StatsData | null 
             ]} ratio />
           <Chart title="Food supply" description={foodDescription[stats.foodMode] ?? foodDescription.unknown}
             points={stats.points} series={[{ key: "food_supply", color: "#c2410c" }]} />
-          {totals && totals.hunts_succeeded + totals.hunts_failed > 0 && (
-            <Chart title="Hunt outcomes" description="Cumulative successful and failed hunts. Each completed hunt is counted once."
-              points={activity} series={[
-                { key: "hunts_succeeded", label: "Succeeded", color: "#047857" },
-                { key: "hunts_failed", label: "Failed", color: "#be123c", dashed: true },
-              ]} />
-          )}
-          {totals && totals.meals_cooked > 0 && (
-            <Chart title="Meals cooked" description="Cumulative meals cooked this run."
-              points={activity} series={[{ key: "meals_cooked", color: "#c2410c" }]} />
-          )}
-          {totals && totals.gifts + totals.trades > 0 && (
-            <Chart title="Exchanges" description="Cumulative gifts and settled named offers this run."
-              points={activity} series={[
-                { key: "gifts", label: "Gifts", color: "#a21caf" },
-                { key: "trades", label: "Settled offers", color: "#0369a1", dashed: true },
-              ]} />
-          )}
-          {totals && totals.ingredients_given > 0 && (
-            <Chart title="Ingredients given" description="Cumulative units of grain, fish, and fruit given to other agents."
-              points={activity} series={[{ key: "ingredients_given", color: "#a16207" }]} />
-          )}
+          <Suspense fallback={null}>
+            <ActivityCharts source={activity ?? initialActivity} />
+          </Suspense>
         </div>
       )}
     </main>
+  );
+}
+
+function ActivityCharts({ source }: { source: ActivityPoint[] | Promise<ActivityPoint[]> | null }) {
+  const activity = Array.isArray(source) ? source : source ? use(source) : [];
+  const totals = activity[activity.length - 1];
+  if (!totals) return null;
+
+  return (
+    <>
+      {totals.hunts_succeeded + totals.hunts_failed > 0 && (
+        <Chart title="Hunt outcomes" description="Cumulative successful and failed hunts. Each completed hunt is counted once."
+          points={activity} series={[
+            { key: "hunts_succeeded", label: "Succeeded", color: "#047857" },
+            { key: "hunts_failed", label: "Failed", color: "#be123c", dashed: true },
+          ]} />
+      )}
+      {totals.meals_cooked > 0 && (
+        <Chart title="Meals cooked" description="Cumulative meals cooked this run."
+          points={activity} series={[{ key: "meals_cooked", color: "#c2410c" }]} />
+      )}
+      {totals.gifts + totals.trades > 0 && (
+        <Chart title="Exchanges" description="Cumulative gifts and settled named offers this run."
+          points={activity} series={[
+            { key: "gifts", label: "Gifts", color: "#a21caf" },
+            { key: "trades", label: "Settled offers", color: "#0369a1", dashed: true },
+          ]} />
+      )}
+      {totals.ingredients_given > 0 && (
+        <Chart title="Ingredients given" description="Cumulative units of grain, fish, and fruit given to other agents."
+          points={activity} series={[{ key: "ingredients_given", color: "#a16207" }]} />
+      )}
+    </>
   );
 }
 
