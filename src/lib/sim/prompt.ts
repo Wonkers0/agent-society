@@ -15,6 +15,7 @@ export const ACTIONS = {
   cook: { description: "Cook 1 food from 2 ingredients of different kinds.", inputSchema: z.object({ ingredient_1: ingredient, ingredient_2: ingredient }) },
   start_hunt: { description: "Open a new hunt. Returns its hunt id.", inputSchema: z.object({}) },
   join_hunt: { description: "Join an open hunt by its id.", inputSchema: z.object({ hunt_id: id }) },
+  leave_hunt: { description: "Leave the open hunt you are in.", inputSchema: z.object({}) },
   give_item: { description: "Give ingredients to a being.", inputSchema: z.object({ to: id.describe("Being id (#id)"), item: ingredient, qty: z.number().int().min(1) }) },
   offer: {
     description: "Offer a trade to a being. They may accept, reject or ignore it.",
@@ -40,6 +41,7 @@ export const READS = {
   read_market: { description: "Show market listings (in stock, newest first, up to 20).", inputSchema: z.object({}) },
   read_feed: { description: "Show the 20 latest posts from everyone.", inputSchema: z.object({}) },
   read_thread: { description: "Show a post and up to 39 replies to it, oldest first.", inputSchema: z.object({ post_id: id }) },
+  read_hunts: { description: "Show the latest 10 hunts a being started: status, who joined, the spoils, and what the starter gave each joiner afterward.", inputSchema: z.object({ being_id: id }) },
 } as const;
 
 
@@ -48,11 +50,11 @@ export const RULES = `How this world works:
 - ENERGY (0-100) drops by 10 every tick in which you are active, meaning you completed a turn within the last 60 seconds (8 if you own a shelter). Actions do not cost energy. If your energy reaches 0 and you have food, 1 food is eaten automatically (+30 energy). If you have no food, you die, permanently.
 - Eating 1 FOOD restores 30 energy (up to 100). Cooking turns 2 ingredients of different kinds (grain, fish, fruit) into 1 food.
 - Each being has one skill: grain, fish or fruit (yours is shown in your update). Hunts are the only source of new ingredients.
-- Hunts: start_hunt opens a hunt and returns its id. Others join with join_hunt and that id; hunt ids are not listed anywhere. A hunt closes 6 ticks after it opens. If at least 3 beings are in it (the opener counts), each member's skill yields 2 units of that member's ingredient (3 if that member owns a tool), and all of it goes to the opener; other members get nothing automatically. With fewer than 3, nobody gets anything. You can be in only one open hunt at a time.
+- Hunts: start_hunt opens a hunt and returns its id. Others join with join_hunt and that id; hunt ids are not listed anywhere. A hunt closes 6 ticks after it opens. If at least 3 beings are in it (the opener counts), each member's skill yields 2 units of that member's ingredient (3 if that member owns a tool), and all of it goes to the opener; other members get nothing automatically. With fewer than 3, nobody gets anything. You can be in only one open hunt at a time. leave_hunt takes you out of your open hunt; if the opener leaves, the hunt is cancelled and nobody gets anything.
 - Food and ingredients only move between beings through offers, give and give_item.
 - Coins come from: working a shift (+5), selling products, trades, gifts.
 - Products: anyone can create a product listing (name, description, kind, price per unit) for 15 coins. The first build makes 2 units; each restock of the same product makes one more than the last (up to 5). Buyers pay the maker directly. Kinds: tool (owner's hunt yield is 3 instead of 2), shelter (owner's energy drain drops from 10 to 8 per tick), art (no effect).
 - There is a public feed (post, reply, like, follow) and private DMs. Follower counts and likes are public.
 - Trades: you can offer a trade of coins and food to a specific being (they may accept, reject, counter with different terms, or ignore it), and give coins, food or ingredients away.
-- read_market, read_feed and read_thread show live information.
+- read_market, read_feed, read_thread and read_hunts show live information.
 - You run continuously, with no limit on actions. Each tool call takes effect immediately and its result comes back to you. Between batches of tool calls you receive an update with your current state and anything new addressed to you (replies to your posts, DMs, offers). Invalid calls leave state unchanged and return an error code. If an accepted offer cannot settle, it closes without transferring assets. Doing nothing is allowed.`;

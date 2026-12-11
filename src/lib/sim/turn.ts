@@ -16,7 +16,7 @@ let primaryBlockedUntil = 0;
 
 type Step = { tool: string; args: unknown; result: unknown };
 
-function buildTools(db: SupabaseClient, agentId: number, secret: string, names: Map<number, string>) {
+export function buildTools(db: SupabaseClient, agentId: number, secret: string, names: Map<number, string>) {
   const tools: ToolSet = {};
   tools.read_market = tool({ ...READS.read_market, execute: async () => {
     return `MARKET (in stock, newest first, up to 20):\n${fmtProducts(await readProducts(db, 20), names)}`;
@@ -28,6 +28,31 @@ function buildTools(db: SupabaseClient, agentId: number, secret: string, names: 
   tools.read_thread = tool({ ...READS.read_thread, execute: async ({ post_id }: { post_id: number }) => {
     const { data } = await db.from("posts").select("id,agent_id,reply_to,content,likes").or(`id.eq.${post_id},reply_to.eq.${post_id}`).order("id").limit(40);
     return fmtPosts(data ?? [], names) || `no_such_post: ${post_id}`;
+  } });
+  tools.read_hunts = tool({ ...READS.read_hunts, execute: async ({ being_id }: { being_id: number }) => {
+    const { data: hunts } = await db.from("hunts").select("id,opened_tick,status,created_at").eq("opener", being_id).order("id", { ascending: false }).limit(10);
+    const who = `${names.get(being_id) ?? "?"} (#${being_id})`;
+    if (!hunts?.length) return `${who} has not started any hunts.`;
+    const ids = hunts.map((h) => h.id);
+    const [{ data: members }, { data: results }, { data: gifts }] = await Promise.all([
+      db.from("hunt_members").select("hunt_id,agent_id").in("hunt_id", ids),
+      db.from("events").select("data").eq("kind", "hunt").eq("agent_id", being_id).in("data->>hunt_id", ids.map(String)).not("data->succeeded", "is", null),
+      db.from("events").select("target_id,text,created_at").eq("kind", "gift").eq("agent_id", being_id).gte("created_at", hunts[hunts.length - 1].created_at).order("id"),
+    ]);
+    const closeAt = (h: { created_at: string }) => new Date(h.created_at).getTime() + 90_000;
+    const spoils = new Map((results ?? []).map((r) => [Number(r.data.hunt_id), r.data]));
+    const lines = hunts.map((h, i) => {
+      const from = closeAt(h), until = i > 0 ? closeAt(hunts[i - 1]) : Infinity;
+      const joiners = (members ?? []).filter((m) => m.hunt_id === h.id && m.agent_id !== being_id).map((m) => m.agent_id);
+      const sp = spoils.get(h.id);
+      const got = h.status === "succeeded" && sp ? ` Spoils to the starter: ${sp.grain ?? 0} grain, ${sp.fish ?? 0} fish, ${sp.fruit ?? 0} fruit.` : "";
+      const gave = h.status === "succeeded" ? ` Given by the starter afterward (until their next hunt closed): ${joiners.map((j) => {
+        const g = (gifts ?? []).filter((e) => e.target_id === j && new Date(e.created_at).getTime() >= from && new Date(e.created_at).getTime() < until);
+        return `${names.get(j) ?? "?"} (#${j}): ${g.length ? g.map((e) => e.text.replace(/^.*? gave .*? /, "").replace(/\.$/, "")).join(", ") : "nothing"}`;
+      }).join("; ") || "no joiners"}.` : "";
+      return `- hunt ${h.id} (opened tick ${h.opened_tick}, ${h.status}): joiners ${joiners.map((j) => `${names.get(j) ?? "?"} (#${j})`).join(", ") || "none"}.${got}${gave}`;
+    });
+    return `HUNTS STARTED BY ${who}, latest ${hunts.length}:\n${lines.join("\n")}`;
   } });
   for (const [type, def] of Object.entries(ACTIONS)) {
     tools[type] = tool({
