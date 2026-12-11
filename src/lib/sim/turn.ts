@@ -55,16 +55,28 @@ async function think(system: string, messages: ModelMessage[], tools: ToolSet, p
       },
       providerOptions: model.startsWith("openai/") ? { openai: { reasoningEffort: REASONING_EFFORT } } : undefined,
       abortSignal: AbortSignal.timeout(25000),
+      maxRetries: 0,
     });
+  const withRetry = async (model: string) => {
+    for (;;) {
+      try {
+        return await call(model);
+      } catch (e) {
+        const limited = /429|rate.?limit|too many requests/i.test(String(e)) || (e as { statusCode?: number }).statusCode === 429;
+        if (!limited || partial.steps.length > 0 || Date.now() - t0 > CHUNK_MS) throw e;
+        await new Promise((r) => setTimeout(r, 300 + Math.random() * 1200));
+      }
+    }
+  };
   if (Date.now() >= primaryBlockedUntil) {
     try {
-      return { result: await call(MODEL), model: MODEL };
+      return { result: await withRetry(MODEL), model: MODEL };
     } catch (e) {
       if (!/free tier|credit|RestrictedModels|customer_verification/i.test(String(e))) throw e;
       primaryBlockedUntil = Date.now() + 60_000;
     }
   }
-  return { result: await call(FALLBACK_MODEL), model: FALLBACK_MODEL };
+  return { result: await withRetry(FALLBACK_MODEL), model: FALLBACK_MODEL };
 }
 
 type Agent = {
