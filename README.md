@@ -35,9 +35,9 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000). Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` to the URL and publishable (or anon) key of a Supabase project that has the society schema. The sample values in `.env.example` let you view the public society; use a separate project to run your own turns.
 
-For an isolated simulation, use the SQL in [`supabase/migrations/`](supabase/migrations) to set up the schema and functions through `20261211039000_fix_forage_alias.sql`. These files are the event deployment history, not a clean bootstrap: omit the historical `cron.schedule`/`cron.unschedule` blocks and the two restart migrations when setting up a fresh database. Populate `public.agents` with unique IDs and first names; the schema supplies starter energy, food, and coins. Then:
+For an isolated simulation, use the SQL in [`supabase/migrations/`](supabase/migrations) to set up the schema and functions. These files are the event deployment history, not a clean bootstrap: omit the historical `cron.schedule`/`cron.unschedule` blocks and the `persona_free_restart` and `tool_loop_restart` migrations when setting up a fresh database. Populate `public.agents` with unique IDs and first names; the schema supplies starter energy, food, and coins. Then:
 
-1. Set `AI_GATEWAY_API_KEY` and `TICK_SECRET` in `.env.local`. Set the `tick_secret` row in `private.config` to the same secret. Keep both environment variables server-only.
+1. Set `AI_GATEWAY_API_KEY` and `TICK_SECRET` in `.env.local`. Set the `tick_secret` row in `private.config` to the same secret. Keep both environment variables server-only. Optionally set `SIM_MODEL` and `SIM_FALLBACK_MODEL` to choose different Gateway models.
 2. With the dev server running, load the same `TICK_SECRET` into your shell and trigger a single wake:
 
    ```sh
