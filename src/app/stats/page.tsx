@@ -36,7 +36,7 @@ async function load() {
     return count ?? 0;
   };
 
-  const { data: world } = await db.from("world").select("started_at").eq("id", 1).maybeSingle();
+  const { data: world } = await db.from("world").select("started_at,food_price,food_stock,wild_food").eq("id", 1).maybeSingle();
   const since: string = world?.started_at ?? "1970-01-01T00:00:00Z";
   const run = (q: any) => q.gte("created_at", since); // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -62,15 +62,14 @@ async function load() {
     count("events", (q) => run(q).eq("kind", "purchase")),
     count("products", run),
   ]);
+  const { data: orders } = await run(db.from("food_orders").select("side,status")).limit(10000);
+  const orderRows = (orders ?? []) as { side: string; status: string }[];
 
   const tools = new Map<string, number>();
   const toolFails = new Map<string, number>();
-  const moods = new Map<string, number>();
   const perAgent = new Map<string, number>();
-  const thinkers = new Set<number>();
   let steps = 0;
   let fails = 0;
-  let thinks = 0;
   for (const t of traces) {
     for (const s of t.steps ?? []) {
       const tool = s.tool ?? "(unknown)";
@@ -78,8 +77,6 @@ async function load() {
       tally(tools, tool);
       tally(perAgent, String(t.agent_id));
       if (failed(s.result)) { fails++; tally(toolFails, tool); }
-      if (tool === "think") { thinks++; thinkers.add(t.agent_id); }
-      if (tool === "set_mood" && typeof s.args?.mood === "string") tally(moods, s.args.mood.trim().toLowerCase());
     }
   }
 
@@ -88,9 +85,16 @@ async function load() {
   const dead = all.filter((a) => !a.alive && (!a.died_at || a.died_at >= since)).sort((a, b) => String(b.died_at).localeCompare(String(a.died_at)));
 
   return {
-    since, steps, fails, thinks, thinkers: thinkers.size, active: perAgent.size,
+    since, steps, fails, active: perAgent.size,
+    fills: (tools.get("fill_order") ?? 0) - (toolFails.get("fill_order") ?? 0),
+    orders: orderRows.length,
+    openBuy: orderRows.filter((o) => o.status === "open" && o.side === "buy").length,
+    openSell: orderRows.filter((o) => o.status === "open" && o.side === "sell").length,
+    filledOrders: orderRows.filter((o) => o.status === "filled").length,
+    foodPrice: world?.food_price as number | undefined, foodStock: world?.food_stock as number | undefined,
+    wildFood: world?.wild_food as number | undefined,
     topAgents: sorted(perAgent).slice(0, 10).map(([id, n]) => ({ id, name: names.get(id) ?? `#${id}`, n })),
-    tools: sorted(tools), toolFails, moods: sorted(moods), moodCalls: [...moods.values()].reduce((x, y) => x + y, 0),
+    tools: sorted(tools), toolFails,
     agents: all.length, alive: all.length - dead.length, dead,
     dms, offers, offersAccepted, offersRejected, offersOpen, gifts, posts, purchases, products,
   };
@@ -139,11 +143,11 @@ export default async function StatsPage() {
           <Stat label="Offers made" value={s.offers} />
           <Stat label="Offers accepted" value={s.offersAccepted} />
           <Stat label="Offers rejected" value={s.offersRejected} />
-          {s.thinks > 0 ? (
-            <Stat label="think calls" value={s.thinks} note={`by ${s.thinkers} agents`} />
-          ) : (
-            <Stat label="Offers still open" value={s.offersOpen} />
-          )}
+          <Stat label="Offers still open" value={s.offersOpen} />
+          <Stat label="Food orders posted" value={s.orders} note={`${s.openBuy} buy / ${s.openSell} sell open`} />
+          <Stat label="Order fills" value={s.fills} note={`${s.filledOrders} orders fully filled`} />
+          <Stat label="Commons food price" value={s.foodPrice != null ? `${s.foodPrice}¢` : "–"} note={s.foodStock != null ? `${s.foodStock} in stock` : undefined} />
+          <Stat label="Wild food left" value={s.wildFood ?? "–"} />
         </section>
 
         <div className="grid border-b border-stone-200 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -185,19 +189,6 @@ export default async function StatsPage() {
                 </li>
               ))}
             </ul>
-            {s.moods.length > 0 && (
-              <>
-                <h2 className="mt-10 text-xl font-semibold tracking-tight">Mood words</h2>
-                <p className="mb-4 mt-1 text-xs text-stone-500">Every word passed to set_mood ({s.moodCalls} calls), most used first</p>
-                <div className="flex flex-wrap gap-2">
-                  {s.moods.map(([m, n]) => (
-                    <span key={m} className="rounded-full border border-stone-200 bg-stone-50 px-3 py-1 text-sm text-stone-800">
-                      {m} <span className="font-mono text-xs text-stone-500">{n}</span>
-                    </span>
-                  ))}
-                </div>
-              </>
-            )}
           </section>
         </div>
 
