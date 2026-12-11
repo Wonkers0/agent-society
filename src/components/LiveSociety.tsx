@@ -410,7 +410,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
             {market.map((p) => {
               const maker = agents.get(p.maker_id);
               return (
-                <Link key={String(p.id)} href={`/agent/${p.maker_id}`} className="feed-in bg-white p-4 hover:bg-stone-50">
+                <Link key={String(p.id)} href={`/product/${p.id}`} prefetch={false} className="feed-in bg-white p-4 hover:bg-stone-50">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="truncate font-semibold text-stone-900">
