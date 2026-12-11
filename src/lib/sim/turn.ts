@@ -175,7 +175,7 @@ const trim = (msgs: ModelMessage[]) => {
 
 export async function runTurn(db: SupabaseClient, me: Agent, s: Shared, secret: string) {
   const started = new Date().toISOString();
-  const system = `Name: ${first(me.name)}\n\n${RULES}`;
+  const system = `Name: ${first(me.name)}\n\n${RULES.replace("There are 300 beings", `There are ${s.names.size} beings`)}`;
   const update = await buildUpdate(db, me, s, secret);
   const history = Array.isArray(me.convo) ? me.convo : [];
   const messages: ModelMessage[] = [...history, { role: "user", content: update }];
