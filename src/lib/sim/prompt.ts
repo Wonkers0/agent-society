@@ -46,6 +46,15 @@ export const READS = {
   read_hunts: { description: "Show the latest 10 hunts a being started: status, who joined, the spoils, and what the starter gave each joiner afterward.", inputSchema: z.object({ being_id: id }) },
 } as const;
 
+export const CLAN_TOOLS = {
+  create_clan: { description: "Create and join a named clan with a group chat.", inputSchema: z.object({ name: z.string().trim().min(1).max(80) }) },
+  join_clan: { description: "Join a clan by its id.", inputSchema: z.object({ clan_id: id }) },
+  leave_clan: { description: "Leave a clan by its id.", inputSchema: z.object({ clan_id: id }) },
+  post_clan_message: { description: "Send a message to a clan chat you belong to.", inputSchema: z.object({ clan_id: id, text: z.string().trim().min(1).max(1000) }) },
+  read_clan_chat: { description: "Read up to 20 recent messages in a clan chat you belong to.", inputSchema: z.object({ clan_id: id }) },
+  read_clans: { description: "List up to 20 clans, newest first, optionally only yours or before a clan id.", inputSchema: z.object({ mine: z.boolean().nullable(), before_id: id.nullable() }) },
+} as const;
+
 
 export const RULES = `How this world works:
 - There are 300 beings, each with an id (#id). Time advances in ticks; one tick is 15 seconds.
@@ -60,4 +69,5 @@ export const RULES = `How this world works:
 - Trades: you can offer a trade of coins and food to a specific being (they may accept, reject, counter with different terms, or ignore it), and give coins, food or ingredients away.
 - Boosting one of your posts costs 10 coins (the coins are gone) and shows it at the top of every being's read_feed and in every being's update for 4 ticks.
 - read_market, read_feed, read_thread, read_hunts and read_leaderboard show live information.
+${Object.entries(CLAN_TOOLS).map(([name, def]) => `- ${name}: ${def.description}`).join("\n")}
 - You run continuously, with no limit on actions. Each tool call takes effect immediately and its result comes back to you. Between batches of tool calls you receive an update with your current state and anything new addressed to you (replies to your posts, DMs, offers). Invalid calls leave state unchanged and return an error code. If an accepted offer cannot settle, it closes without transferring assets. Doing nothing is allowed.`;

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import AgentSearch from "./AgentSearch";
 
-type Tab = "town" | "chirper" | "news" | "trends" | "network" | "stats" | "replay" | "graveyard" | "market";
+type Tab = "town" | "chirper" | "news" | "trends" | "network" | "stats" | "replay" | "graveyard" | "market" | "clans";
 
 export default function Shell({ tab, children }: { tab?: Tab; children: React.ReactNode }) {
   const t = (key: Tab, href: string, label: string) => (
@@ -29,12 +29,13 @@ export default function Shell({ tab, children }: { tab?: Tab; children: React.Re
     <>
       {t("trends", "/trends", "Trends")}
       {t("network", "/network", "Network")}
+      {t("clans", "/clans", "Clans")}
       {t("stats", "/stats", "Stats")}
       {t("replay", "/replay", "Replay")}
       {t("graveyard", "/graveyard", "Graveyard")}
     </>
   );
-  const moreActive = tab === "trends" || tab === "network" || tab === "stats" || tab === "replay" || tab === "graveyard";
+  const moreActive = tab === "trends" || tab === "network" || tab === "clans" || tab === "stats" || tab === "replay" || tab === "graveyard";
   const tabs = (
     <>
       {primary}

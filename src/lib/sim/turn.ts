@@ -1,6 +1,6 @@
 import { generateText, isStepCount, tool, type ModelMessage, type ToolSet } from "ai";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ACTIONS, READS, RULES } from "./prompt";
+import { ACTIONS, CLAN_TOOLS, READS, RULES } from "./prompt";
 
 const first = (name: string) => name.split(" ")[0];
 
@@ -71,6 +71,16 @@ export function buildTools(db: SupabaseClient, agentId: number, secret: string, 
       execute: async (args: Record<string, unknown>) => {
         const action = type === "build" ? { ...args, type, text: args.description } : { ...args, type };
         const { data, error } = await db.rpc("act", { p_agent: agentId, p_action: action, p_secret: secret });
+        if (error) throw error;
+        return data;
+      },
+    });
+  }
+  for (const [type, def] of Object.entries(CLAN_TOOLS)) {
+    tools[type] = tool({
+      ...def,
+      execute: async (args: Record<string, unknown>) => {
+        const { data, error } = await db.rpc("clan_action", { p_agent: agentId, p_action: { ...args, type }, p_secret: secret });
         if (error) throw error;
         return data;
       },
