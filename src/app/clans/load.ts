@@ -30,5 +30,5 @@ export async function loadClanSnapshot(db: SupabaseClient, id: number, signal: A
   ]);
   if (members.error) throw members.error;
   if (messages.error) throw messages.error;
-  return { members: members.data, messages: messages.data.reverse() };
+  return { members: members.data, messages: messages.data };
 }
