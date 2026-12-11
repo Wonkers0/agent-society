@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
-import type { Agent, Dm, Post, SimEvent, World } from "./types";
+import type { Agent, Dm, Product, Post, SimEvent, World } from "./types";
 
 export const AGENT_COLS =
   "id,name,handle,emoji,age,occupation,personality,energy,coins,food,followers,likes_received,alive,mood,thought,last_acted_at,died_at,death_note";
@@ -22,6 +22,7 @@ export function useSociety({ posts: postLimit = 80 }: { posts?: number } = {}) {
   const [posts, setPosts] = useState<Post[]>([]);
   const [events, setEvents] = useState<SimEvent[]>([]);
   const [dms, setDms] = useState<Dm[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
   const [world, setWorld] = useState<World | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [death, setDeath] = useState<{ ev: SimEvent; at: number } | null>(null);
@@ -45,6 +46,8 @@ export function useSociety({ posts: postLimit = 80 }: { posts?: number } = {}) {
       if (e.data) setEvents(e.data as SimEvent[]);
       if (w.data) setWorld(w.data as World);
       if (d.data) setDms(d.data as Dm[]);
+      const pr = await sb.from("products").select("*").order("sold", { ascending: false }).limit(200);
+      if (pr.data) setProducts(pr.data as Product[]);
       setLoaded(true);
     })();
 
@@ -74,6 +77,10 @@ export function useSociety({ posts: postLimit = 80 }: { posts?: number } = {}) {
         const row = msg.new as Dm;
         if (row?.id) setDms((l) => upsert(l, row, 300));
       })
+      .on("postgres_changes", { event: "*", schema: "public", table: "products" }, (msg) => {
+        const row = msg.new as Product;
+        if (row?.id) setProducts((l) => upsert(l, row, 200));
+      })
       .on("postgres_changes", { event: "*", schema: "public", table: "world" }, (msg) => {
         if ((msg.new as World)?.id) setWorld(msg.new as World);
       })
@@ -88,5 +95,5 @@ export function useSociety({ posts: postLimit = 80 }: { posts?: number } = {}) {
   }, [postLimit]);
 
   const list = useMemo(() => Array.from(agents.values()), [agents]);
-  return { agents, list, posts, events, dms, world, loaded, death, flash };
+  return { agents, list, posts, events, dms, products, world, loaded, death, flash };
 }

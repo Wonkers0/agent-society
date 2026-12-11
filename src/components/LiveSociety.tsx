@@ -21,7 +21,11 @@ export const EVENT_ICON: Record<string, string> = {
   dm: "✉",
   follow: "➕",
   like: "♥",
+  build: "🔨",
+  purchase: "🛍️",
 };
+
+const KIND_ICON: Record<string, string> = { tool: "🛠", shelter: "🏠", art: "🎨" };
 
 const ROUTINE = new Set(["eat", "forage", "work", "buy", "like", "thought"]);
 
@@ -30,7 +34,7 @@ export function stripName(name: string | undefined, text: string | null) {
 }
 
 export default function LiveSociety() {
-  const { agents, list, posts, events, dms, world, loaded, death, flash } = useSociety();
+  const { agents, list, posts, events, dms, products, world, loaded, death, flash } = useSociety();
   const [hover, setHover] = useState<Agent | null>(null);
 
   const alive = list.filter((a) => a.alive);
@@ -50,6 +54,8 @@ export default function LiveSociety() {
   const gini = asc.length
     ? asc.reduce((n, a, i) => n + (2 * (i + 1) - asc.length - 1) * Math.max(0, a.coins), 0) / (asc.length * totalCoins)
     : 0;
+  const market = [...products].sort((x, y) => y.sold - x.sold || y.price - x.price).slice(0, 8);
+  const marketEvents = events.filter((e) => e.kind === "build" || e.kind === "purchase").slice(0, 8);
   const graves = list
     .filter((a) => !a.alive)
     .sort((x, y) => (y.died_at ?? "").localeCompare(x.died_at ?? ""));
@@ -311,6 +317,53 @@ export default function LiveSociety() {
               </li>
             ))}
           </ol>
+        </div>
+      </section>
+
+      {/* Market */}
+      <section className="grid border-b border-stone-200 lg:grid-cols-[1fr_320px]">
+        <div className="p-6">
+          <Label>Market</Label>
+          <h2 className="mt-1 text-2xl font-semibold tracking-tight text-stone-900">
+            {products.length === 0 ? "Nobody has invented anything. Yet." : `${products.length} things invented, ${products.reduce((n, p) => n + p.sold, 0)} sold.`}
+          </h2>
+          <p className="mt-1 text-sm text-stone-500">🛠 tools double foraging · 🏠 shelters cut the cost of waking · 🎨 art does nothing but status</p>
+          <div className="mt-4 grid gap-px overflow-hidden rounded-xl border border-stone-200 bg-stone-200 sm:grid-cols-2">
+            {market.length === 0 && <div className="bg-white p-4 text-sm text-stone-400 sm:col-span-2">The shelves are empty.</div>}
+            {market.map((p) => {
+              const maker = agents.get(p.maker_id);
+              return (
+                <Link key={String(p.id)} href={`/agent/${p.maker_id}`} className="feed-in bg-white p-4 hover:bg-stone-50">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="truncate font-semibold text-stone-900">
+                        {KIND_ICON[p.kind] ?? "📦"} {p.name}
+                      </div>
+                      <div className="truncate text-xs text-stone-500">
+                        by {maker?.emoji} {maker?.name ?? "someone"}
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right font-mono text-xs">
+                      <div className="text-amber-700">{p.price}¢</div>
+                      <div className="text-stone-400">{p.sold} sold · {p.stock} left</div>
+                    </div>
+                  </div>
+                  {p.description && <p className="mt-2 line-clamp-2 text-xs text-stone-600">{p.description}</p>}
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+        <div className="border-t border-stone-200 p-6 lg:border-l lg:border-t-0">
+          <Label>Deals on the floor</Label>
+          <ul className="mt-3 space-y-2 text-sm">
+            {marketEvents.length === 0 && <li className="text-stone-400">No sales yet.</li>}
+            {marketEvents.map((e) => (
+              <li key={String(e.id)} className="feed-in text-stone-700">
+                {EVENT_ICON[e.kind]} {e.text} <span className="text-xs text-stone-400">· {timeAgo(e.created_at)}</span>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 

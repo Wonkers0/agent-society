@@ -57,3 +57,16 @@ export type World = {
   food_stock: number;
   started_at: string;
 };
+
+export type Product = {
+  id: number | string;
+  maker_id: Agent["id"];
+  name: string;
+  description: string | null;
+  kind: "tool" | "shelter" | "art" | string;
+  price: number;
+  stock: number;
+  sold: number;
+  builds: number;
+  created_at: string;
+};
