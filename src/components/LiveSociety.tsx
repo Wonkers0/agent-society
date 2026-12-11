@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { isStarving, type Agent } from "./types";
+import { useEffect, useState } from "react";
+import { isStarving, SKILL_ICON, type Agent } from "./types";
+import { supabaseBrowser } from "@/lib/supabase-browser";
 import { ENERGY_LEGEND, energyColor, timeAgo } from "./mood";
 import { useRenderClock } from "./useRenderClock";
 import { useSociety } from "./useSociety";
@@ -30,6 +31,8 @@ export const EVENT_ICON: Record<string, string> = {
   build: "🔨",
   purchase: "🛍️",
   order: "📋",
+  hunt: "🏹",
+  cook: "🍳",
 };
 
 const KIND_ICON: Record<string, string> = { tool: "🛠", shelter: "🏠", art: "🎨" };
@@ -53,6 +56,28 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
   const coins = alive.reduce((s, a) => s + (a.coins ?? 0), 0);
   const starving = alive.filter(isStarving).length;
   const dense = list.length > 500;
+  const skills = list.some((a) => a.skill);
+  const [cooked, setCooked] = useState<number | null>(null);
+  const [hunts, setHunts] = useState<{ won: number; open: number } | null>(null);
+  const since = world?.started_at;
+  useEffect(() => {
+    if (!skills) return;
+    const sb = supabaseBrowser();
+    const load = async () => {
+      if (document.hidden) return;
+      const at = (q: { gte: (c: string, v: string) => unknown }) => (since ? q.gte("created_at", since) : q);
+      const [c, w, o] = await Promise.all([
+        at(sb.from("events").select("id", { count: "exact", head: true }).eq("kind", "cook")) as PromiseLike<{ count: number | null }>,
+        at(sb.from("hunts").select("id", { count: "exact", head: true }).eq("status", "succeeded")) as PromiseLike<{ count: number | null }>,
+        at(sb.from("hunts").select("id", { count: "exact", head: true }).eq("status", "open")) as PromiseLike<{ count: number | null }>,
+      ]);
+      setCooked(c.count ?? 0);
+      setHunts({ won: w.count ?? 0, open: o.count ?? 0 });
+    };
+    load();
+    const t = setInterval(load, 10000);
+    return () => clearInterval(t);
+  }, [skills, since]);
 
   const thoughts = events.filter((e) => e.kind === "thought" && e.text);
   const deaths = events.filter((e) => e.kind === "death");
@@ -67,13 +92,13 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
     ? asc.reduce((n, a, i) => n + (2 * (i + 1) - asc.length - 1) * Math.max(0, a.coins), 0) / (asc.length * totalCoins)
     : 0;
   const market = products.filter((p) => p.stock > 0).sort((x, y) => y.sold - x.sold || y.price - x.price).slice(0, 8);
-  const marketEvents = events.filter((e) => ["build", "purchase", "order", "trade"].includes(e.kind)).slice(0, 8);
+  const marketEvents = events.filter((e) => (skills ? ["build", "purchase", "trade", "gift", "cook"] : ["build", "purchase", "order", "trade"]).includes(e.kind)).slice(0, 8);
   const graves = list
     .filter((a) => !a.alive)
     .sort((x, y) => (y.died_at ?? "").localeCompare(x.died_at ?? ""));
   const activity = events.filter((e) => !ROUTINE.has(e.kind) && e.kind !== "death").slice(0, 30);
 
-  const DEAL = new Set(["trade", "gift", "reject", "counter", "offer", "purchase"]);
+  const DEAL = new Set(["trade", "gift", "reject", "counter", "offer", "purchase", "hunt"]);
   type FeedItem = { key: string; at: string; node: React.ReactNode };
   const interactions: FeedItem[] = [
     ...posts.filter((p) => p.reply_to != null).map((p) => ({ key: `p${p.id}`, at: p.created_at, kind: "reply" as const, p })),
@@ -163,12 +188,25 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
         <Stat label="alive" value={alive.length ? alive.length.toLocaleString("en-US") : loaded ? 0 : "—"} color="text-emerald-600" className="border-b lg:border-b-0" />
         <Stat label="dead" value={dead} color="text-rose-600" className="border-b lg:border-b-0" />
         <Stat label="starving" value={starving} color="text-amber-600" className="border-b border-r-0 lg:border-b-0 lg:border-r" />
+        {skills ? (
+          <>
+            <Stat label="meals cooked" value={cooked ?? "—"} color="text-stone-900" />
+            <Stat
+              label={hunts?.open ? `hunts won · ${hunts.open} forming` : "hunts won"}
+              value={hunts?.won ?? "—"}
+              color="text-stone-900"
+            />
+          </>
+        ) : (
+          <>
         <Stat
           label="commons food"
           value={world ? <span className="whitespace-nowrap text-xl sm:text-2xl xl:text-3xl">{`${world.food_price}¢ · ${world.food_stock} left`}</span> : "—"}
           color={world && world.food_stock === 0 ? "text-rose-600" : "text-stone-900"}
         />
         <Stat label="coins" value={coins.toLocaleString("en-US")} color="text-stone-900" />
+          </>
+        )}
         <Stat label="tick" value={world?.tick ?? 0} color="text-fuchsia-700" className="border-r-0" />
       </section>
 
@@ -415,7 +453,7 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
           <h2 className="mt-1 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
             {products.length === 0 ? "Nobody has invented anything. Yet." : `${products.length} things invented, ${products.reduce((n, p) => n + p.sold, 0)} sold.`}
           </h2>
-          <p className="mt-1 text-sm text-stone-500">🛠 tools double foraging · 🏠 shelters slow energy drain · 🎨 art does nothing but status</p>
+          <p className="mt-1 text-sm text-stone-500">{skills ? "🛠 tools add 1 to each hunt haul" : "🛠 tools double foraging"} · 🏠 shelters slow energy drain · 🎨 art does nothing but status</p>
           <div className="mt-4 grid gap-px overflow-hidden rounded-xl border border-stone-200 bg-stone-200 sm:grid-cols-2">
             {market.length === 0 && <div className="bg-white p-4 text-sm text-stone-400 sm:col-span-2">{products.length ? "Everything listed has sold out." : "The shelves are empty."}</div>}
             {market.map((p) => {
@@ -443,7 +481,7 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
           </div>
         </div>
         <div className="border-t border-stone-200 p-4 sm:p-6 lg:border-l lg:border-t-0">
-          <FoodBook agents={agents} />
+          {!skills && <FoodBook agents={agents} />}
           <Label>Deals on the floor</Label>
           <ul className="mt-3 space-y-2 text-sm">
             {marketEvents.length === 0 && <li className="text-stone-400">No sales yet.</li>}
@@ -619,6 +657,11 @@ export function Bars({ a }: { a: Agent }) {
       <div className="flex flex-wrap gap-x-3 gap-y-1 text-stone-600">
         <span>🪙 {a.coins}</span>
         <span>🍞 {a.food}</span>
+        {a.skill && (
+          <span title={`gathers ${a.skill}`}>
+            {(["grain", "fish", "fruit"] as const).map((k) => `${SKILL_ICON[k]} ${a[k] ?? 0}`).join(" ")}
+          </span>
+        )}
         <span>👥 {a.followers}</span>
         <span>♥ {a.likes_received}</span>
       </div>

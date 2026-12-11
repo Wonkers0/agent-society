@@ -20,6 +20,10 @@ export type Agent = {
   last_acted_at: string | null;
   died_at: string | null;
   death_note: string | null;
+  skill?: "grain" | "fish" | "fruit" | null;
+  grain?: number | null;
+  fish?: number | null;
+  fruit?: number | null;
 };
 
 export type Post = {
@@ -100,3 +104,15 @@ export const AGENT_COLS =
 
 export const isStarving = (a: { alive?: boolean | null; food?: number | null; energy?: number | null } | undefined) =>
   !!a && !!a.alive && (a.food ?? 1) === 0 && (a.energy ?? 100) <= 20;
+
+export const SKILL_COLS = "skill,grain,fish,fruit";
+export const SKILL_ICON: Record<string, string> = { grain: "🌾", fish: "🐟", fruit: "🍎" };
+
+type AgentQuery = { data: unknown[] | null; error: { code?: string; message?: string } | null };
+
+// Ingredient columns only exist after the skills restart; fall back to the old columns until then.
+export async function selectAgents(run: (cols: string) => PromiseLike<AgentQuery>): Promise<AgentQuery> {
+  const r = await run(`${AGENT_COLS},${SKILL_COLS}`);
+  if (!r.error || !/column|42703|PGRST204/i.test(`${r.error.code} ${r.error.message}`)) return r;
+  return run(AGENT_COLS);
+}

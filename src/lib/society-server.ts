@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { unstable_cache } from "next/cache";
-import { AGENT_COLS, firstName, type Agent, type Dm, type Post, type Product, type SimEvent, type World } from "@/components/types";
+import { firstName, selectAgents, type Agent, type Dm, type Post, type Product, type SimEvent, type World } from "@/components/types";
 
 export type SocietyInitial = {
   agents: Agent[];
@@ -19,7 +19,7 @@ export async function loadSociety(postLimit = 80, signal?: AbortSignal): Promise
       global: signal ? { fetch: (input, init) => fetch(input, { ...init, signal }) } : undefined,
     });
     const [a, p, e, w, d, pr, t] = await Promise.all([
-      sb.from("agents").select(AGENT_COLS).order("id").limit(5000),
+      selectAgents((cols) => sb.from("agents").select(cols).order("id").limit(5000)),
       sb.from("posts").select("*").order("created_at", { ascending: false }).limit(postLimit),
       sb.from("events").select("*").order("created_at", { ascending: false }).limit(300),
       sb.from("world").select("*").eq("id", 1).maybeSingle(),
@@ -57,4 +57,21 @@ export const agentCount = unstable_cache(
   },
   ["agent-count"],
   { revalidate: 60 },
+);
+
+export const skillsLive = unstable_cache(
+  async (): Promise<boolean> => {
+    try {
+      const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+        auth: { persistSession: false },
+        global: { fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(1500) }) },
+      });
+      const { data, error } = await sb.from("agents").select("skill").not("skill", "is", null).limit(1);
+      return !error && !!data?.length;
+    } catch {
+      return false;
+    }
+  },
+  ["skills-live"],
+  { revalidate: 15 },
 );

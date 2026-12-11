@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import type { SocietyInitial } from "@/lib/society-server";
-import { AGENT_COLS, firstName, readableTrade, type Agent, type Dm, type Product, type Post, type SimEvent, type World } from "./types";
+import { firstName, readableTrade, selectAgents, type Agent, type Dm, type Product, type Post, type SimEvent, type World } from "./types";
 import { pollVisible } from "./poll-visible";
 
 export { AGENT_COLS } from "./types";
@@ -34,7 +34,7 @@ export function useSociety({ posts: postLimit = 80, initial }: { posts?: number;
   useEffect(() => {
     const sb = supabaseBrowser();
     return pollVisible(async (signal) => {
-      const { data } = await sb.from("agents").select(AGENT_COLS).order("id").limit(5000).abortSignal(signal);
+      const { data } = await selectAgents((cols) => sb.from("agents").select(cols).order("id").limit(5000).abortSignal(signal));
       if (!data || signal.aborted) return;
       const next = new Map((data as Agent[]).map((row) => [row.id, firstName(row)]));
       const now = Date.now();

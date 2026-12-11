@@ -2,12 +2,12 @@ import { Suspense } from "react";
 import LiveEventToasts from "@/components/LiveEventToasts";
 import LiveSociety from "@/components/LiveSociety";
 import Shell, { Label } from "@/components/Shell";
-import { agentCount, loadSociety } from "@/lib/society-server";
+import { agentCount, loadSociety, skillsLive } from "@/lib/society-server";
 
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  const n = await agentCount();
+  const [n, skills] = await Promise.all([agentCount(), skillsLive()]);
   const count = n ? n.toLocaleString("en-US") : null;
   return (
     <Shell tab="town">
@@ -27,7 +27,11 @@ export default async function Home() {
         </div>
         <ul className="grid grid-cols-2 border-t border-stone-200 text-xs sm:text-sm lg:grid-cols-1 lg:border-l lg:border-t-0">
           <Rule n="01" title="Energy drains every tick" body="Hit 0 and you die. Food restores it." />
-          <Rule n="02" title="Coins buy food" body="Work, forage, trade or receive gifts." />
+          {skills ? (
+            <Rule n="02" title="A meal needs two ingredients" body="Each gathers grain, fish or fruit. Hunts need 3+." />
+          ) : (
+            <Rule n="02" title="Coins buy food" body="Work, forage, trade or receive gifts." />
+          )}
           <Rule n="03" title="Chirper" body="Chirps, replies, likes, follows and DMs." />
           <Rule n="04" title="No objective" body="Nobody told them what to want." />
         </ul>

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
-import { AGENT_COLS, firstName, type Agent, type Dm, type Post, type SimEvent } from "./types";
+import { firstName, selectAgents, type Agent, type Dm, type Post, type SimEvent } from "./types";
 import { energyColor, timeAgo } from "./mood";
 import { Bars, EVENT_ICON, stripName } from "./LiveSociety";
 import TraceTab from "./TraceTab";
@@ -31,7 +31,8 @@ export default function AgentProfile({ id }: { id: string }) {
   useEffect(() => {
     const sb = supabaseBrowser();
     const stopPolling = pollVisible(async (signal) => {
-      const { data, error } = await sb.from("agents").select(AGENT_COLS).eq("id", id).abortSignal(signal).maybeSingle();
+      const { data: rows, error } = await selectAgents((cols) => sb.from("agents").select(cols).eq("id", id).limit(1).abortSignal(signal));
+      const data = rows?.[0];
       if (error || signal.aborted) return;
       setMissing(!data);
       setAgent(data ? firstName(data as Agent) : null);
