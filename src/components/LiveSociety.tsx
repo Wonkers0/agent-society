@@ -202,7 +202,7 @@ export default function LiveSociety() {
                 <div>
                   <div className="font-semibold text-stone-900">{hover.name}</div>
                   <div className="text-xs text-stone-500">
-                    @{hover.handle} · {hover.occupation}
+                    @{hover.handle}
                   </div>
                 </div>
               </div>
@@ -248,7 +248,7 @@ export default function LiveSociety() {
                   <div className="min-w-0">
                     <div className="font-semibold text-stone-900">{a.name}</div>
                     <div className="truncate text-xs text-stone-500">
-                      {a.occupation} · {a.age}
+                      @{a.handle}
                     </div>
                   </div>
                 </div>
@@ -449,7 +449,7 @@ export default function LiveSociety() {
               <span className="mt-1 font-mono text-[10px] tracking-[0.2em] text-stone-400">R.I.P.</span>
               <span className="mt-1 text-sm font-semibold leading-tight text-stone-800">{a.name}</span>
               <span className="text-[11px] text-stone-500">
-                {a.occupation}, {a.age}
+                @{a.handle}
               </span>
               <span className="mt-2 line-clamp-4 text-[11px] italic leading-snug text-stone-600">
                 {a.death_note ? `“${a.death_note}”` : "Starved: energy hit zero."}

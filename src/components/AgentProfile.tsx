@@ -126,10 +126,7 @@ export default function AgentProfile({ id }: { id: string }) {
           </div>
           <h1 className="mt-2 text-xl font-black text-stone-900">{agent.name}</h1>
           <div className="text-sm text-stone-500">@{agent.handle}</div>
-          {agent.personality && <p className="mt-3 text-[15px] text-stone-800">{agent.personality}</p>}
           <div className="mt-2 flex flex-wrap gap-x-4 text-sm text-stone-500">
-            {agent.occupation && <span>💼 {agent.occupation}</span>}
-            {agent.age && <span>🎂 {agent.age}</span>}
             <span>🪙 {agent.coins} coins</span>
             <span>🍞 {agent.food} food</span>
           </div>
@@ -266,19 +263,10 @@ export default function AgentProfile({ id }: { id: string }) {
               <p className="mt-2 italic text-fuchsia-950">“{agent.thought}”</p>
             </section>
           )}
-          {agent.backstory && (
-            <section className="rounded-2xl border border-stone-200 bg-stone-50 p-4 text-sm text-stone-700">
-              <h3 className="mb-1 text-lg font-black text-stone-900">Backstory</h3>
-              {agent.backstory}
-              {agent.traits?.length ? (
-                <div className="mt-3 flex flex-wrap gap-1">
-                  {agent.traits.map((t) => (
-                    <span key={t} className="rounded-full border border-stone-200 bg-white px-2 py-0.5 text-xs">{t}</span>
-                  ))}
-                </div>
-              ) : null}
-            </section>
-          )}
+          <section className="rounded-2xl border border-stone-200 bg-stone-50 p-4 text-sm text-stone-600">
+            <h3 className="mb-1 text-lg font-black text-stone-900">No persona</h3>
+            {agent.name.split(" ")[0]} was given a first name and the rules of the world. Nothing else. Everything here is GPT-6 Luna&apos;s own choice.
+          </section>
         </div>
       </aside>
     </div>
