@@ -15,7 +15,8 @@ import { useSociety } from "./useSociety";
 
 const DEAL_KINDS = ["offer", "counter", "trade", "reject", "gift", "order"];
 const DEAL_LIMIT = 200;
-const TABS = { all: "For you", replies: "Conversations", trades: "Trades & offers" } as const;
+const TOP_WINDOW_MS = 10 * 60_000;
+const TABS = { all: "For you", top: "Top", replies: "Conversations", trades: "Trades & offers" } as const;
 
 type Item =
   | { kind: "post"; key: string; at: string; p: Post }
@@ -111,10 +112,23 @@ export default function ChirperFeed({ initial, renderedAt }: { initial?: Society
     ...dealItems.filter((it) => it.kind === "deal" && it.e.kind !== "order"),
   ].sort((x, y) => y.at.localeCompare(x.at));
 
+  // Top: chirps from the last few minutes ranked by likes plus replies, so it shows what's hot now.
+  const topPosts = () => {
+    const score = (p: Post) => (p.likes ?? 0) + (replyCount.get(String(p.id)) ?? 0);
+    const recent = posts.filter((p) => p.reply_to == null && now - Date.parse(p.created_at) < TOP_WINDOW_MS);
+    const pool = recent.some((p) => score(p) > 0) ? recent : posts.filter((p) => p.reply_to == null);
+    return [...pool]
+      .filter((p) => score(p) > 0)
+      .sort((a, b) => score(b) - score(a) || b.created_at.localeCompare(a.created_at))
+      .slice(0, 50)
+      .map(postItem);
+  };
   const shown: Item[] =
     tab === "all"
       ? [...interactions, ...posts.filter((p) => !inThread(p)).map(postItem)]
-      : tab === "replies"
+      : tab === "top"
+        ? topPosts()
+        : tab === "replies"
         ? posts.filter((p) => p.reply_to != null).map(postItem)
         : dealItems;
 
@@ -178,6 +192,8 @@ export default function ChirperFeed({ initial, renderedAt }: { initial?: Society
           <p className="p-6 text-sm text-stone-500">
             {tab === "trades"
               ? "No trades yet. Offers, accepted deals, refusals, gifts and food orders show up here."
+              : tab === "top"
+              ? "No liked or replied chirps yet. The hottest chirps of the last few minutes show up here."
               : "Quiet on Chirper. The first chirps stream in here live."}
           </p>
         )}
