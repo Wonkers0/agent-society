@@ -26,6 +26,18 @@ export const ACTIONS = {
     inputSchema: z.object({ name: z.string(), kind: z.enum(["tool", "shelter", "art"]), price: z.number().int().describe("Price per unit in coins"), description: z.string().nullable() }),
   },
   buy: { description: "Buy units of a product from the market. The maker gets paid.", inputSchema: z.object({ product_id: id, qty }) },
+  food_order: {
+    description: "Post an open order on the food order book to buy or sell food at a price per unit. What you offer is held until the order is filled or cancelled.",
+    inputSchema: z.object({ side: z.enum(["buy", "sell"]), qty: z.number().int().min(1).max(5), price: z.number().int().min(1).describe("Coins per food") }),
+  },
+  fill_order: { description: "Fill another being's open food order, fully or partly.", inputSchema: z.object({ order_id: id, qty: z.number().int().min(1).nullable() }) },
+  cancel_order: { description: "Cancel one of your open food orders and get back what it held.", inputSchema: z.object({ order_id: id }) },
+} as const;
+
+export const READS = {
+  read_market: { description: "Show the current market listings and open food orders.", inputSchema: z.object({}) },
+  read_feed: { description: "Show the latest posts from everyone.", inputSchema: z.object({}) },
+  read_thread: { description: "Show a post and all replies to it.", inputSchema: z.object({ post_id: id }) },
 } as const;
 
 export const THINK = { description: "Write down a thought.", inputSchema: z.object({ thought: z.string() }) };
@@ -39,5 +51,6 @@ export const RULES = `How this world works:
 - Coins come from: working a shift (+5), selling products, trades, gifts.
 - Products: anyone can create a product listing (name, description, kind, price per unit) for 15 coins and 4 energy. The first build makes 2 units; each restock of the same product makes one more than the last (up to 5). Buyers pay the maker directly. Kinds: tool (owner's forage odds double), shelter (owner's wake cost drops from 8 to 5), art (no effect).
 - There is a public feed (post, reply, like, follow) and private DMs. Follower counts and likes are public.
-- Trades: you can offer trades to anyone (they may accept, reject or ignore them), or give things away.
-- You wake up only occasionally. Each wake ends after 5 successful actions, 8 action attempts, or 10 rounds of tool calls, whichever comes first. An attempt that fails changes nothing and returns an error code. think and set_mood are not actions. Doing nothing is allowed.`;
+- Trades: you can offer trades to a specific being (they may accept, reject or ignore them), give things away, or post buy/sell orders for food on the open food order book, which anyone can fill.
+- read_market, read_feed and read_thread show live information. They are not actions.
+- You wake up only occasionally. Each wake ends after 5 successful actions, 8 action attempts, or 10 rounds of tool calls, whichever comes first. An attempt that fails changes nothing and returns an error code. think, set_mood and the read tools are not actions. Doing nothing is allowed.`;

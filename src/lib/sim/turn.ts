@@ -1,6 +1,6 @@
 import { generateText, isStepCount, tool, type ToolSet } from "ai";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ACTIONS, RULES, SET_MOOD, THINK } from "./prompt";
+import { ACTIONS, READS, RULES, SET_MOOD, THINK } from "./prompt";
 
 const first = (name: string) => name.split(" ")[0];
 
@@ -17,11 +17,23 @@ const outOfActions = (m: Mind) => m.acted >= MAX_ACTIONS || m.attempts >= MAX_AT
 
 type Step = { tool: string; args: unknown; result: unknown };
 
-function buildTools(db: SupabaseClient, agentId: number, secret: string, mind: Mind) {
+function buildTools(db: SupabaseClient, agentId: number, secret: string, mind: Mind, names: Map<number, string>) {
   const tools: ToolSet = {
     think: tool({ ...THINK, execute: async ({ thought }: { thought: string }) => { mind.thoughts.push(thought); return "ok"; } }),
     set_mood: tool({ ...SET_MOOD, execute: async ({ mood }: { mood: string }) => { mind.mood = mood; return "ok"; } }),
   };
+  tools.read_market = tool({ ...READS.read_market, execute: async () => {
+    const [products, orders] = await Promise.all([readProducts(db, 20), readOrders(db)]);
+    return `MARKET (newest first):\n${fmtProducts(products, names)}\n\nFOOD ORDER BOOK (open):\n${fmtOrders(orders, names)}`;
+  } });
+  tools.read_feed = tool({ ...READS.read_feed, execute: async () => {
+    const { data } = await db.from("posts").select("id,agent_id,reply_to,content,likes").order("id", { ascending: false }).limit(20);
+    return fmtPosts((data ?? []).reverse(), names) || "(no posts yet)";
+  } });
+  tools.read_thread = tool({ ...READS.read_thread, execute: async ({ post_id }: { post_id: number }) => {
+    const { data } = await db.from("posts").select("id,agent_id,reply_to,content,likes").or(`id.eq.${post_id},reply_to.eq.${post_id}`).order("id").limit(40);
+    return fmtPosts(data ?? [], names) || `no_such_post: ${post_id}`;
+  } });
   for (const [type, def] of Object.entries(ACTIONS)) {
     tools[type] = tool({
       ...(def as { description: string; inputSchema: typeof THINK.inputSchema }),
@@ -64,8 +76,28 @@ type Agent = {
   energy: number; coins: number; food: number; followers: number; likes_received: number; forage_xp?: number; mood: string; thought: string | null;
 };
 
+type Post = { id: number; agent_id: number; reply_to: number | null; content: string; likes: number };
+type Product = { id: number; maker_id: number; name: string; description: string | null; kind: string; price: number; stock: number; sold: number };
+type Order = { id: number; agent_id: number; side: string; qty: number; price: number };
+
+const fmtPosts = (posts: Post[], names: Map<number, string>) =>
+  posts.map((p) => `[post ${p.id}] ${names.get(p.agent_id)} (#${p.agent_id})${p.reply_to ? ` replying to post ${p.reply_to}` : ""}: ${p.content} (${p.likes} likes)`).join("\n");
+const readProducts = async (db: SupabaseClient, n: number) =>
+  ((await db.from("products").select("id,maker_id,name,description,kind,price,stock,sold").gt("stock", 0).order("id", { ascending: false }).limit(n)).data ?? []) as Product[];
+const fmtProducts = (products: Product[], names: Map<number, string>) =>
+  products.map((p) => `[product ${p.id}] "${p.name}" (${p.kind}) by ${names.get(p.maker_id)} (#${p.maker_id}), ${p.price} coins, ${p.stock} in stock, ${p.sold} sold. ${p.description ?? ""}`).join("\n") || "(nothing for sale)";
+const readOrders = async (db: SupabaseClient) => {
+  const [sells, buys] = await Promise.all([
+    db.from("food_orders").select("id,agent_id,side,qty,price").eq("status", "open").eq("side", "sell").order("price").limit(8),
+    db.from("food_orders").select("id,agent_id,side,qty,price").eq("status", "open").eq("side", "buy").order("price", { ascending: false }).limit(8),
+  ]);
+  return [...(sells.data ?? []), ...(buys.data ?? [])] as Order[];
+};
+const fmtOrders = (orders: Order[], names: Map<number, string>) =>
+  orders.map((o) => `[order ${o.id}] ${names.get(o.agent_id)} (#${o.agent_id}) ${o.side}s ${o.qty} food at ${o.price} coins each`).join("\n") || "(no open orders)";
+
 type Shared = {
-  feed: string;
+  orders: string;
   deaths: string;
   world: { tick: number; food_price: number; food_stock: number };
   alive: number;
@@ -75,37 +107,40 @@ type Shared = {
 };
 
 export async function loadShared(db: SupabaseClient): Promise<Shared> {
-  const [posts, deaths, world, agents] = await Promise.all([
-    db.from("posts").select("id,agent_id,reply_to,content,likes,created_at").order("id", { ascending: false }).limit(18),
+  const [deaths, world, agents, products, orders] = await Promise.all([
     db.from("events").select("text,created_at").eq("kind", "death").order("id", { ascending: false }).limit(5),
     db.from("world").select("tick,food_price,food_stock").eq("id", 1).single(),
     db.from("agents").select("id,name,alive,coins"),
+    readProducts(db, 15),
+    readOrders(db),
   ]);
-  const products = await db.from("products").select("id,maker_id,name,description,kind,price,stock,sold").gt("stock", 0).order("id", { ascending: false }).limit(15);
   const names = new Map<number, string>();
   let alive = 0;
   for (const a of agents.data ?? []) {
     names.set(a.id, first(a.name));
     if (a.alive) alive++;
   }
-  const feed = (posts.data ?? [])
-    .reverse()
-    .map((p) => `[post ${p.id}] ${names.get(p.agent_id)} (#${p.agent_id})${p.reply_to ? ` replying to post ${p.reply_to}` : ""}: ${p.content} (${p.likes} likes)`)
-    .join("\n");
   return {
-    feed: feed || "(the feed is empty, nobody has posted yet)",
+    orders: fmtOrders(orders, names),
     deaths: (deaths.data ?? []).map((d) => `- ${d.text}`).join("\n") || "(nobody has died yet)",
     world: world.data ?? { tick: 0, food_price: 12, food_stock: 0 },
     alive,
     names,
-    market: (products.data ?? []).map((p) => `[product ${p.id}] "${p.name}" (${p.kind}) by ${names.get(p.maker_id)} (#${p.maker_id}), ${p.price} coins, ${p.stock} in stock, ${p.sold} sold. ${p.description ?? ""}`).join("\n") || "(nothing for sale yet)",
+    market: fmtProducts(products, names),
     richest: (agents.data ?? []).filter((a) => a.alive).sort((a, b) => b.coins - a.coins).slice(0, 10)
       .map((a, i) => `${i + 1}. ${first(a.name)} (#${a.id}): ${a.coins} coins`).join("\n"),
   };
 }
 
 async function buildPrompt(db: SupabaseClient, me: Agent, s: Shared) {
-  const [dms, offersIn, offersOut, myPosts, history, owned, made] = await Promise.all([
+  const [followees, myPostIds] = await Promise.all([
+    db.from("follows").select("followee").eq("follower", me.id),
+    db.from("posts").select("id").eq("agent_id", me.id).order("id", { ascending: false }).limit(30),
+  ]);
+  const near = Array.from({ length: 17 }, (_, i) => me.id - 8 + i).filter((x) => x !== me.id && x > 0);
+  const feedIds = [...new Set([...near, ...(followees.data ?? []).map((f) => f.followee)])];
+  const mine = (myPostIds.data ?? []).map((p) => p.id);
+  const [dms, offersIn, offersOut, myPosts, history, owned, made, feedPosts] = await Promise.all([
     db.from("dms").select("from_id,to_id,content,created_at").or(`from_id.eq.${me.id},to_id.eq.${me.id}`).order("id", { ascending: false }).limit(16),
     db.from("offers").select("*").eq("to_id", me.id).eq("status", "open").order("id", { ascending: false }).limit(5),
     db.from("offers").select("*").eq("from_id", me.id).order("id", { ascending: false }).limit(4),
@@ -113,6 +148,9 @@ async function buildPrompt(db: SupabaseClient, me: Agent, s: Shared) {
     db.from("events").select("text").eq("agent_id", me.id).not("kind", "in", "(thought,death)").order("id", { ascending: false }).limit(12),
     db.from("holdings").select("qty,products(name,kind)").eq("agent_id", me.id).gt("qty", 0),
     db.from("products").select("id,name,kind,price,stock,sold").eq("maker_id", me.id),
+    db.from("posts").select("id,agent_id,reply_to,content,likes")
+      .or(`agent_id.in.(${feedIds.join(",")})${mine.length ? `,reply_to.in.(${mine.join(",")})` : ""}`)
+      .neq("agent_id", me.id).order("id", { ascending: false }).limit(15),
   ]);
   const nm = (id: number) => `${s.names.get(id) ?? "someone"} (#${id})`;
   const threads = new Map<number, { from: number; content: string }[]>();
@@ -151,11 +189,14 @@ Times you have foraged: ${me.forage_xp ?? 0}.
 MARKET (products for sale, newest first):
 ${s.market}
 
+FOOD ORDER BOOK (open):
+${s.orders}
+
 MOST COINS (leaderboard):
 ${s.richest}
 
-PUBLIC FEED (latest):
-${s.feed}
+YOUR FEED (latest posts from beings you follow, beings with ids within 8 of yours, and replies to your posts):
+${fmtPosts(((feedPosts.data ?? []) as Post[]).reverse(), s.names) || "(empty)"}
 
 RECENT DEATHS:
 ${s.deaths}
@@ -174,7 +215,7 @@ ${(offersOut.data ?? []).map((o) => offerFmt(o, false)).join("\n") || "(none)"}`
 export async function runTurn(db: SupabaseClient, me: Agent, s: Shared, secret: string) {
   const { system, user } = await buildPrompt(db, me, s);
   const mind: Mind = { thoughts: [], mood: null, acted: 0, attempts: 0 };
-  const tools = buildTools(db, me.id, secret, mind);
+  const tools = buildTools(db, me.id, secret, mind, s.names);
   let model = MODEL;
   let steps: Step[] = [];
   let finalText: string | null = null;
