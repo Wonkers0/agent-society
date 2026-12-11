@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { ENERGY_LEGEND, energyColor } from "@/components/mood";
 import { Label } from "@/components/Shell";
-import { FRAME_MS, getFrame, type Replay } from "./timeline";
+import { FRAME_MS, appendReadings, energyChunks, frameWindow, getFrame, type Replay, type ReplayEvent, type TraceReading } from "./timeline";
 
 function elapsed(ms: number) {
   const seconds = Math.floor(ms / 1_000);
@@ -14,7 +14,7 @@ function elapsed(ms: number) {
 }
 
 const AgentTile = memo(function AgentTile({ id, name, alive, energy }: ReturnType<typeof getFrame>["agents"][number]) {
-  const description = alive ? `${name} · energy ${energy}/100` : `${name} · dead`;
+  const description = !alive ? `${name} · dead` : energy === null ? `${name} · energy loading` : `${name} · energy ${energy}/100`;
   return (
     <Link
       href={`/agent/${id}`}
@@ -22,18 +22,91 @@ const AgentTile = memo(function AgentTile({ id, name, alive, energy }: ReturnTyp
       aria-label={description}
       title={description}
       className="flex aspect-square items-center justify-center rounded-full text-[8px] leading-none text-stone-500 hover:scale-125 focus-visible:outline-2"
-      style={{ background: alive ? energyColor(energy) : "#e7e5e4" }}
+      style={{ background: !alive ? "#e7e5e4" : energy === null ? "#d6d3d1" : energyColor(energy) }}
     >
       {!alive && "✕"}
     </Link>
   );
 });
 
+async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await fetch(url, { signal });
+      if (res.ok) return await res.json();
+      if (attempt >= 3) throw new Error(`${res.status} ${url}`);
+    } catch (error) {
+      if (signal?.aborted || attempt >= 3) throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt));
+  }
+}
+
+// Streams energy readings minute by minute (each settled minute is CDN-cached) and returns how far history is loaded.
+function useEnergyHistory(replay: Replay) {
+  const [loadedUntil, setLoadedUntil] = useState(replay.start);
+  useEffect(() => {
+    const controller = new AbortController();
+    const byId = new Map(replay.agents.map((agent) => [agent.id, agent]));
+    for (const agent of replay.agents) agent.readings = [];
+    const chunks = energyChunks(replay.start, replay.end);
+    const done = new Map<number, TraceReading[]>();
+    let applied = 0;
+    let next = 0;
+    const worker = async () => {
+      while (next < chunks.length && !controller.signal.aborted) {
+        const index = next++;
+        const [from, to] = chunks[index];
+        const { readings } = await getJson<{ readings: TraceReading[] }>(`/api/replay/energy?from=${from}&to=${to}`, controller.signal);
+        done.set(index, readings);
+        while (done.has(applied)) {
+          appendReadings(replay, done.get(applied)!, byId);
+          done.delete(applied);
+          applied++;
+        }
+        if (!controller.signal.aborted) setLoadedUntil(applied === chunks.length ? replay.end : chunks[applied][0]);
+      }
+    };
+    Promise.all(Array.from({ length: 4 }, worker)).catch((error) => {
+      if (!controller.signal.aborted) console.error("Could not load replay energy history:", error);
+    });
+    return () => controller.abort();
+  }, [replay]);
+  return loadedUntil;
+}
+
+function useFrameEvents(replay: Replay, frame: number) {
+  const cache = useRef(new Map<number, ReplayEvent[]>());
+  const [, setVersion] = useState(0);
+  useEffect(() => {
+    if (cache.current.has(frame)) return;
+    const controller = new AbortController();
+    const [from, to] = frameWindow(replay, frame);
+    const timer = window.setTimeout(() => {
+      getJson<{ events: ReplayEvent[] }>(`/api/replay/events?from=${from}&to=${to}`, controller.signal)
+        .then(({ events }) => {
+          cache.current.set(frame, events);
+          setVersion((version) => version + 1);
+        })
+        .catch((error) => {
+          if (!controller.signal.aborted) console.error("Could not load replay events:", error);
+        });
+    }, 150);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [replay, frame]);
+  return cache.current.get(frame) ?? null;
+}
+
 export default function ReplayTimeline({ replay }: { replay: Replay }) {
   const last = Math.ceil((replay.end - replay.start) / FRAME_MS);
   const [frame, setFrame] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const current = useMemo(() => getFrame(replay, frame), [replay, frame]);
+  const loadedUntil = useEnergyHistory(replay);
+  const events = useFrameEvents(replay, frame);
+  const current = useMemo(() => getFrame(replay, frame, loadedUntil), [replay, frame, loadedUntil]);
   const offset = elapsed(current.at - replay.start);
   const isPlaying = playing && frame < last;
 
@@ -86,6 +159,9 @@ export default function ReplayTimeline({ replay }: { replay: Replay }) {
         </div>
         <div className="mt-2 flex justify-between pl-24 font-mono text-xs text-stone-500">
           <span>Start</span>
+          {loadedUntil < replay.end && (
+            <span role="status">Energy history loaded to {elapsed(loadedUntil - replay.start)}</span>
+          )}
           <span>{elapsed(replay.end - replay.start)} · Latest</span>
         </div>
       </section>
@@ -101,6 +177,12 @@ export default function ReplayTimeline({ replay }: { replay: Replay }) {
               </span>
             ))}
             <span>✕ dead</span>
+            {!current.known && (
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-stone-300" />
+                energy loading
+              </span>
+            )}
           </div>
           <div className={current.agents.length > 500
             ? "grid grid-cols-[repeat(auto-fill,minmax(11px,1fr))] gap-0.5"
@@ -115,9 +197,11 @@ export default function ReplayTimeline({ replay }: { replay: Replay }) {
             <h2 className="mt-1 text-2xl font-semibold tracking-tight">Events</h2>
             <p className="mt-1 text-xs text-stone-500">Recorded in the selected five-second window.</p>
           </header>
-          {current.events.length ? (
+          {events === null ? (
+            <p className="p-6 text-sm text-stone-500" role="status">Loading events…</p>
+          ) : events.length ? (
             <ol key={frame} className="max-h-96 divide-y divide-stone-200 overflow-auto">
-              {current.events.map((event) => (
+              {events.map((event) => (
                 <li key={event.id} className="px-6 py-3">
                   <span className="font-mono text-[11px] uppercase tracking-wider text-stone-500">
                     +{elapsed(event.at - replay.start)} · {event.kind.replaceAll("_", " ")}

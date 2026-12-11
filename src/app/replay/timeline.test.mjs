@@ -1,23 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PAGE_SIZE, readPages } from "./readPages.ts";
-import { FRAME_MS, compactReadings, getFrame } from "./timeline.ts";
+import { CHUNK_MS, FRAME_MS, appendReadings, energyChunks, frameWindow, getFrame } from "./timeline.ts";
 
 const start = 1_000;
 const end = start + 2 * FRAME_MS + 500;
-const replay = {
-  start,
-  end,
-  agents: [
-    { id: 1, name: "Bo", alive: true, energy: 34, diedAt: null, readings: [[100, 42]] },
-    { id: 2, name: "Willa", alive: false, energy: 0, diedAt: start + 2 * FRAME_MS, readings: [] },
-  ],
-  events: [
-    { id: 1, at: start + FRAME_MS, kind: "work", text: "Bo worked a shift for 5 coins." },
-    { id: 2, at: start + 2 * FRAME_MS, kind: "death", text: "Willa starved." },
-    { id: 3, at: end, kind: "eat", text: "Bo ate a meal." },
-  ],
-};
+const agents = () => [
+  { id: 1, name: "Bo", alive: true, energy: 34, diedAt: null, readings: [[100, 42]] },
+  { id: 2, name: "Willa", alive: false, energy: 0, diedAt: start + 2 * FRAME_MS, readings: [] },
+];
+const replay = { start, end, agents: agents() };
 
 test("replays the starting state, recorded energy and death, then uses the current snapshot", () => {
   const snapshots = [0, 1, 2, 3].map((frame) => getFrame(replay, frame));
@@ -26,34 +18,38 @@ test("replays the starting state, recorded energy and death, then uses the curre
   assert.equal(snapshots[3].at, end);
 });
 
-test("includes events exactly once, even at frame boundaries", () => {
-  assert.deepEqual([0, 1, 2, 3].map((frame) => getFrame(replay, frame).events.map((event) => event.id)), [[], [1], [2], [3]]);
+test("frame event windows tile the run without overlap", () => {
+  assert.deepEqual([0, 1, 2, 3].map((frame) => frameWindow(replay, frame)), [
+    [start - FRAME_MS, start], [start, start + FRAME_MS], [start + FRAME_MS, start + 2 * FRAME_MS], [start + 2 * FRAME_MS, end],
+  ]);
 });
 
-test("compacts sorted energy steps without changing frame energy", () => {
-  const readings = compactReadings([[start + 200, 42], [start + 100, 42], [start, 70], [start + 6_000, 70]], start);
-  assert.deepEqual(readings, [[100, 42], [6_000, 70]]);
-  const data = { ...replay, agents: [{ ...replay.agents[0], readings }] };
+test("appends chunked readings as energy changes and hides energy that is not loaded yet", () => {
+  const data = { start, end, agents: agents().map((agent) => ({ ...agent, readings: [] })) };
+  const byId = new Map(data.agents.map((agent) => [agent.id, agent]));
+  appendReadings(data, [[1, start + 200, 42], [1, start + 100, 42], [9, start, 1], [1, start, 70]], byId);
+  appendReadings(data, [[1, start + 6_000, 70]], byId);
+  assert.deepEqual(data.agents[0].readings, [[100, 42], [6_000, 70]]);
   assert.deepEqual([0, 1, 2, 3].map((frame) => getFrame(data, frame).agents[0].energy), [70, 42, 70, 34]);
+  const partial = getFrame(data, 2, start + FRAME_MS);
+  assert.equal(partial.known, false);
+  assert.deepEqual(partial.agents.map((agent) => agent.energy), [null, 0]);
+  assert.equal(getFrame(data, 3, start).agents[0].energy, 34);
 });
 
-test("includes agents after the API row cap in historical and live counts", async () => {
-  const source = Array.from({ length: 1_001 }, (_, i) => ({
-    ...replay.agents[0],
-    id: 2 * i + 1,
-    alive: i !== 1_000,
-    diedAt: i === 1_000 ? start + FRAME_MS : null,
-  }));
-  const agents = [];
+test("splits the run into minute chunks ending at the snapshot", () => {
+  assert.deepEqual(energyChunks(0, 2 * CHUNK_MS + 5), [[0, CHUNK_MS], [CHUNK_MS, 2 * CHUNK_MS], [2 * CHUNK_MS, 2 * CHUNK_MS + 5]]);
+  assert.deepEqual(energyChunks(7, 7), []);
+});
+
+test("reads every page past the API row cap", async () => {
+  const source = Array.from({ length: 1_001 }, (_, i) => ({ id: 2 * i + 1 }));
+  const rows = [];
   const cursors = [];
   await readPages(async (after) => {
     cursors.push(after);
     return { data: source.filter((row) => row.id > after).slice(0, PAGE_SIZE), error: null };
-  }, (row) => agents.push(row));
+  }, (row) => rows.push(row));
   assert.deepEqual(cursors, [0, 999, 1999]);
-  const data = { ...replay, agents };
-  assert.equal(getFrame(data, 0).alive, 1_001);
-  assert.equal(getFrame(data, 1).alive, 1_000);
-  assert.equal(getFrame(data, 3).agents.length, 1_001);
-  assert.equal(getFrame(data, 3).alive, 1_000);
+  assert.equal(rows.length, 1_001);
 });
