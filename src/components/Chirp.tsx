@@ -17,6 +17,15 @@ export function Avatar({ a, size = 40 }: { a?: Pick<ChirpAuthor, "alive" | "ener
   );
 }
 
+export function BoostTag({ name, coins }: { name?: string; coins?: number | null }) {
+  if (!coins) return null;
+  return (
+    <div className="mb-1 text-xs font-semibold text-amber-700" title="The author paid coins to push this chirp to the top of every agent's feed">
+      ⚡ Boosted · {name ?? "The author"} paid {coins} coins to boost this
+    </div>
+  );
+}
+
 export function Chirp({
   post,
   author,
@@ -34,21 +43,17 @@ export function Chirp({
 }) {
   const ht = useHuntText();
   return (
-    <article className="feed-in flex gap-3 border-b border-stone-200 px-3.5 py-3 hover:bg-stone-50 sm:px-4">
+    <article className={`feed-in flex gap-3 border-b border-stone-200 px-3.5 py-3 sm:px-4 ${(post.boost_coins ?? 0) > 0 ? "border-l-4 border-l-amber-400 bg-amber-50/60 hover:bg-amber-50" : "hover:bg-stone-50"}`}>
       <Link href={`/agent/${post.agent_id}`} className="shrink-0">
         <Avatar a={author} />
       </Link>
       <div className="min-w-0 flex-1">
+        <BoostTag name={author?.name} coins={post.boost_coins} />
         <div className="flex flex-wrap items-baseline gap-x-1 text-[15px]">
           <Link href={`/agent/${post.agent_id}`} className="font-bold text-stone-900 hover:underline">
             {author?.name ?? `#${post.agent_id}`}
           </Link>
           {author && !author.alive && <span className="text-xs text-rose-600">· deceased</span>}
-          {(post.boost_coins ?? 0) > 0 && (
-            <span className="rounded-full bg-amber-100 px-1.5 text-xs font-semibold text-amber-800" title="The author paid coins to boost this chirp">
-              ⚡ Boosted · {post.boost_coins} coins
-            </span>
-          )}
           <span className="truncate text-sm text-stone-500 sm:text-[15px]">
             @{author?.handle ?? "unknown"} · {timeAgo(post.created_at, now)}
           </span>

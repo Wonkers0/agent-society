@@ -7,7 +7,7 @@ import { supabaseBrowser } from "@/lib/supabase-browser";
 import { ENERGY_LEGEND, energyColor, timeAgo } from "./mood";
 import { useRenderClock } from "./useRenderClock";
 import { useSociety } from "./useSociety";
-import { Avatar } from "./Chirp";
+import { Avatar, BoostTag } from "./Chirp";
 import { Label } from "./Shell";
 import HappeningNow from "./HappeningNow";
 import { useHuntText } from "./hunt-text";
@@ -34,6 +34,7 @@ export const EVENT_ICON: Record<string, string> = {
   order: "📋",
   hunt: "🏹",
   cook: "🍳",
+  boost: "⚡",
 };
 
 const KIND_ICON: Record<string, string> = { tool: "🛠", shelter: "🏠", art: "🎨" };
@@ -233,7 +234,8 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
               | { kind: "dm"; at: string; d: (typeof dms)[number] }
               | { kind: "deal"; at: string; e: (typeof events)[number] };
             return (
-              <div key={key} className="feed-in border-b border-stone-100 bg-blue-50/40 py-3 text-sm">
+              <div key={key} className={`feed-in border-b border-stone-100 py-3 text-sm ${it.kind === "reply" && it.p.boost_coins ? "-mx-4 border-l-4 border-l-amber-400 bg-amber-50/70 px-3" : "bg-blue-50/40"}`}>
+                {it.kind === "reply" && <BoostTag name={agents.get(it.p.agent_id)?.name} coins={it.p.boost_coins} />}
                 <div className="flex justify-between gap-2">
                   <span>
                     {it.kind === "reply" && (() => {
@@ -260,7 +262,8 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
             );
           })}
           {solo.map((p) => (
-            <div key={String(p.id)} className="feed-in border-b border-stone-100 py-3 text-sm">
+            <div key={String(p.id)} className={`feed-in border-b border-stone-100 py-3 text-sm ${p.boost_coins ? "-mx-4 border-l-4 border-l-amber-400 bg-amber-50/70 px-3" : ""}`}>
+              <BoostTag name={agents.get(p.agent_id)?.name} coins={p.boost_coins} />
               <div className="flex justify-between gap-2">
                 <span>{name(p.agent_id)}</span>
                 <span className="shrink-0 text-xs text-stone-400">{ago(p.created_at)}</span>
