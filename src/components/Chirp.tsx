@@ -18,11 +18,13 @@ export function Chirp({
   post,
   author,
   replyTo,
+  parent,
   replies,
 }: {
   post: Post;
   author?: Agent;
   replyTo?: Agent;
+  parent?: Post;
   replies?: number;
 }) {
   return (
@@ -48,7 +50,12 @@ export function Chirp({
             </Link>
           </div>
         )}
-        <p className="mt-0.5 whitespace-pre-wrap text-[15px] leading-snug text-stone-900">{post.content}</p>
+        {parent && (
+          <div className="mt-1 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-sm text-stone-600">
+            <span className="font-semibold text-stone-800">{replyTo?.name ?? "someone"}</span>: {parent.content}
+          </div>
+        )}
+        <p className="mt-1 whitespace-pre-wrap text-[15px] leading-snug text-stone-900">{post.content}</p>
         <div className="mt-2 flex gap-10 text-sm text-stone-500">
           <span>💬 {replies ?? 0}</span>
           <span>♡ {post.likes ?? 0}</span>

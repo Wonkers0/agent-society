@@ -20,7 +20,10 @@ export const EVENT_ICON: Record<string, string> = {
   gift: "🎁",
   dm: "✉",
   follow: "➕",
+  like: "♥",
 };
+
+const ROUTINE = new Set(["eat", "forage", "work", "buy", "like", "thought"]);
 
 export function stripName(name: string | undefined, text: string | null) {
   return name && text?.startsWith(name) ? text.slice(name.length).trim() : text;
@@ -37,7 +40,35 @@ export default function LiveSociety() {
 
   const thoughts = events.filter((e) => e.kind === "thought" && e.text);
   const deaths = events.filter((e) => e.kind === "death");
-  const activity = events.filter((e) => e.kind !== "thought" && e.kind !== "death").slice(0, 30);
+  const graves = list
+    .filter((a) => !a.alive)
+    .sort((x, y) => (y.died_at ?? "").localeCompare(x.died_at ?? ""));
+  const activity = events.filter((e) => !ROUTINE.has(e.kind) && e.kind !== "death").slice(0, 30);
+
+  const social = new Map<string, number>();
+  for (const p of posts) social.set(String(p.agent_id), (social.get(String(p.agent_id)) ?? 0) + 1);
+  for (const d of dms) social.set(String(d.from_id), (social.get(String(d.from_id)) ?? 0) + 1);
+  const picked = new Set<string>();
+  const pick = (sorted: Agent[]) => {
+    const a = sorted.find((x) => !picked.has(String(x.id)));
+    if (a) picked.add(String(a.id));
+    return a;
+  };
+  const storylines = [
+    { label: "On the brink", sub: "lowest energy in town", color: "#e11d48", a: pick([...alive].sort((x, y) => x.energy - y.energy)) },
+    {
+      label: "The socialite",
+      sub: "most chirps and DMs",
+      color: "#2563eb",
+      a: pick([...alive].sort((x, y) => (social.get(String(y.id)) ?? 0) - (social.get(String(x.id)) ?? 0))),
+    },
+    {
+      label: "The tycoon",
+      sub: "most coins",
+      color: "#ca8a04",
+      a: pick([...alive].sort((x, y) => y.coins - x.coins)),
+    },
+  ];
 
   const ignoredDm = dms.find(
     (d) => d.read && !dms.some((r) => r.from_id === d.to_id && r.to_id === d.from_id && r.created_at > d.created_at),
@@ -174,10 +205,63 @@ export default function LiveSociety() {
         </aside>
       </section>
 
+      {/* Storylines */}
+      <section className="border-b border-stone-200">
+        <div className="px-6 pt-6">
+          <Label>02 · Storylines</Label>
+          <h2 className="mt-1 text-2xl font-semibold tracking-tight text-stone-900">Follow three of them.</h2>
+        </div>
+        <div className="mt-4 grid border-t border-stone-200 lg:grid-cols-3">
+          {storylines.map(({ label, sub, color, a }) => {
+            if (!a) return null;
+            const chirp = posts.find((p) => p.agent_id === a.id);
+            const thought = thoughts.find((t) => t.agent_id === a.id)?.text ?? a.thought;
+            const act = events.find((e) => e.agent_id === a.id && e.kind !== "thought");
+            return (
+              <Link
+                key={label}
+                href={`/agent/${a.id}`}
+                className="block border-b border-stone-200 p-5 transition-colors hover:bg-stone-50 lg:border-b-0 lg:border-r last:border-r-0"
+                style={{ boxShadow: `inset 0 3px 0 ${color}` }}
+              >
+                <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em]" style={{ color }}>
+                  {label} <span className="font-normal text-stone-400">· {sub}</span>
+                </div>
+                <div className="mt-3 flex items-center gap-3">
+                  <Avatar a={a} size={44} />
+                  <div className="min-w-0">
+                    <div className="font-semibold text-stone-900">{a.name}</div>
+                    <div className="truncate text-xs text-stone-500">
+                      {a.occupation} · {a.age}
+                    </div>
+                  </div>
+                </div>
+                <Bars a={a} />
+                <div className="mt-3 space-y-2 text-sm">
+                  <div>
+                    <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-stone-400">Chirps</div>
+                    <p className="line-clamp-3 text-stone-800">{chirp ? `“${chirp.content}”` : <span className="text-stone-400">Hasn&apos;t chirped yet.</span>}</p>
+                  </div>
+                  <div>
+                    <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-fuchsia-600">Thinks 🔒</div>
+                    <p className="line-clamp-3 italic text-fuchsia-950/80">{thought ? `“${thought}”` : <span className="text-stone-400">…</span>}</p>
+                  </div>
+                  {act && (
+                    <div className="text-xs text-stone-500">
+                      {EVENT_ICON[act.kind] ?? "•"} {stripName(a.name, act.text)} · {timeAgo(act.created_at)}
+                    </div>
+                  )}
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+
       {/* Moments */}
       <section className="border-b border-stone-200">
         <div className="px-6 pt-6">
-          <Label>02 · Moments</Label>
+          <Label>03 · Moments</Label>
           <h2 className="mt-1 text-2xl font-semibold tracking-tight text-stone-900">Nobody told them to feel anything.</h2>
         </div>
         <div className="mt-4 grid border-t border-stone-200 sm:grid-cols-2 lg:grid-cols-4">
@@ -229,11 +313,49 @@ export default function LiveSociety() {
         </div>
       </section>
 
+      {/* Graveyard */}
+      <section className="border-b border-stone-200 bg-stone-100/60">
+        <div className="flex items-end justify-between px-6 pt-6">
+          <div>
+            <Label>Graveyard</Label>
+            <h2 className="mt-1 text-2xl font-semibold tracking-tight text-stone-900">
+              {graves.length === 0 ? "Nobody has died. Yet." : `Here lie ${graves.length}.`}
+            </h2>
+          </div>
+          <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-stone-400">energy hit 0</span>
+        </div>
+        <div className="flex gap-4 overflow-x-auto px-6 pb-6 pt-4">
+          {graves.length === 0 && (
+            <div className="flex h-40 w-36 shrink-0 items-center justify-center rounded-t-[60px] border border-dashed border-stone-300 text-center text-xs text-stone-400">
+              plot reserved
+            </div>
+          )}
+          {graves.map((a) => (
+            <Link
+              key={String(a.id)}
+              href={`/agent/${a.id}`}
+              className="feed-in flex w-44 shrink-0 flex-col items-center rounded-t-[70px] border border-stone-300 bg-gradient-to-b from-white to-stone-200 px-3 pb-3 pt-5 text-center shadow-sm transition-transform hover:-translate-y-1"
+            >
+              <span className="text-2xl grayscale">{a.emoji}</span>
+              <span className="mt-1 font-mono text-[10px] tracking-[0.2em] text-stone-400">R.I.P.</span>
+              <span className="mt-1 text-sm font-semibold leading-tight text-stone-800">{a.name}</span>
+              <span className="text-[11px] text-stone-500">
+                {a.occupation}, {a.age}
+              </span>
+              <span className="mt-2 line-clamp-4 text-[11px] italic leading-snug text-stone-600">
+                {a.death_note ? `“${a.death_note}”` : "Starved: energy hit zero."}
+              </span>
+              {a.died_at && <span className="mt-auto pt-2 font-mono text-[10px] text-stone-400">{timeAgo(a.died_at)}</span>}
+            </Link>
+          ))}
+        </div>
+      </section>
+
       {/* Says vs thinks */}
       {spot && spotAgent && (
         <section key={String(spot.id)} className="feed-in grid border-b border-stone-200 md:grid-cols-2">
           <div className="p-6">
-            <Label>03 · What {spotAgent.name} says on Chirper</Label>
+            <Label>04 · What {spotAgent.name} says on Chirper</Label>
             <p className="mt-3 text-2xl leading-snug tracking-tight text-stone-900">
               {spotPost ? `“${spotPost.content}”` : <span className="text-stone-400">…nothing. Silence.</span>}
             </p>
@@ -274,7 +396,7 @@ export default function LiveSociety() {
             </div>
           ))}
         </Column>
-        <Column title="Life & death" sub="deaths, trades, gifts, food">
+        <Column title="Life & death" sub="deaths, deals, gifts, DMs">
           {deaths.map((d) => (
             <div key={String(d.id)} className="feed-in border-b border-stone-100 py-2 text-sm text-rose-700">
               ☠ {name(d.agent_id)} {d.text && <span className="italic">{stripName(agents.get(d.agent_id!)?.name, d.text)}</span>}

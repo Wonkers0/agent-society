@@ -164,7 +164,7 @@ export default function AgentProfile({ id }: { id: string }) {
           (posts.length ? (
             posts.map((p) => {
               const parent = p.reply_to != null ? parents.get(String(p.reply_to)) : undefined;
-              return <Chirp key={String(p.id)} post={p} author={agent} replyTo={parent ? people.get(parent.agent_id) : undefined} />;
+              return <Chirp key={String(p.id)} post={p} author={agent} replyTo={parent ? people.get(parent.agent_id) : undefined} parent={parent} />;
             })
           ) : (
             <Nothing text={`@${agent.handle} hasn't chirped yet.`} />

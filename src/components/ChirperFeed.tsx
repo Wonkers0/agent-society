@@ -62,6 +62,7 @@ export default function ChirperFeed() {
               post={p}
               author={agents.get(p.agent_id)}
               replyTo={parent ? agents.get(parent.agent_id) : undefined}
+              parent={parent}
               replies={replyCount.get(String(p.id))}
             />
           );
