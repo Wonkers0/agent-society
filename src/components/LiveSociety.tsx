@@ -148,9 +148,9 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
   return (
     <>
       {deathOn && (
-        <div className="feed-in fixed inset-x-0 top-0 z-50 border-b border-rose-300 bg-rose-600 px-6 py-4 text-center text-white shadow-xl">
-          <div className="font-mono text-[11px] uppercase tracking-[0.3em] text-rose-100">☠ a death in the town</div>
-          <div className="mt-1 text-2xl font-black">
+        <div className="feed-in fixed inset-x-0 top-0 z-50 border-b border-rose-300 bg-rose-600 px-4 py-3 text-center text-white shadow-xl sm:px-6 sm:py-4">
+          <div className="font-mono text-[11px] uppercase tracking-[0.25em] text-rose-100 sm:tracking-[0.3em]">☠ a death in the town</div>
+          <div className="mt-1 text-lg font-black sm:text-2xl">
             {deathAgent ? `${deathAgent.emoji ?? ""} ${deathAgent.name}` : "An agent"} starved to death.
           </div>
           {(deathAgent?.death_note || death?.ev.text) && (
@@ -160,17 +160,17 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
       )}
 
       {/* Stats */}
-      <section className="grid grid-cols-2 border-b border-stone-200 sm:grid-cols-3 lg:grid-cols-6">
-        <Stat label="alive" value={alive.length || (loaded ? 0 : "—")} color="text-emerald-600" />
-        <Stat label="dead" value={dead} color="text-rose-600" />
-        <Stat label="starving" value={starving} color="text-amber-600" />
+      <section className="grid grid-cols-3 border-b border-stone-200 lg:grid-cols-6">
+        <Stat label="alive" value={alive.length || (loaded ? 0 : "—")} color="text-emerald-600" className="border-b lg:border-b-0" />
+        <Stat label="dead" value={dead} color="text-rose-600" className="border-b lg:border-b-0" />
+        <Stat label="starving" value={starving} color="text-amber-600" className="border-b border-r-0 lg:border-b-0 lg:border-r" />
         <Stat
           label="commons food"
-          value={world ? `${world.food_price}¢ · ${world.food_stock} left` : "—"}
+          value={world ? `${world.food_price}¢ · ${world.food_stock}` : "—"}
           color={world && world.food_stock === 0 ? "text-rose-600" : "text-stone-900"}
         />
-        <Stat label="coins in circulation" value={coins.toLocaleString("en-US")} color="text-stone-900" />
-        <Stat label="tick" value={world?.tick ?? 0} color="text-fuchsia-700" />
+        <Stat label="coins" value={coins.toLocaleString("en-US")} color="text-stone-900" />
+        <Stat label="tick" value={world?.tick ?? 0} color="text-fuchsia-700" className="border-r-0" />
       </section>
 
 
@@ -216,13 +216,13 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
 
       {/* Town */}
       <section className="grid border-b border-stone-200 lg:grid-cols-[1fr_340px]">
-        <div className="p-6">
+        <div className="p-4 sm:p-6">
           <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
             <div>
               <Label>01 · The town</Label>
-              <h2 className="mt-1 text-2xl font-semibold tracking-tight text-stone-900">Every dot is an agent. Click one.</h2>
+              <h2 className="mt-1 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">Every dot is an agent. Click one.</h2>
             </div>
-            <div className="flex flex-wrap items-center gap-3 text-xs text-stone-500">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-stone-500">
               {ENERGY_LEGEND.map((m) => (
                 <span key={m.label} className="flex items-center gap-1">
                   <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: m.color }} />
@@ -236,8 +236,8 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
             </div>
           </div>
           <div
-            className="grid gap-[4px]"
-            style={{ gridTemplateColumns: "repeat(auto-fill, minmax(20px, 1fr))" }}
+            className="grid gap-[3px] sm:gap-[4px]"
+            style={{ gridTemplateColumns: "repeat(auto-fill, minmax(18px, 1fr))" }}
             onMouseLeave={() => setHoverId(null)}
           >
             {(list.length ? list : Array.from({ length: 300 }, () => null)).map((a, i) =>
@@ -268,7 +268,7 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
             )}
           </div>
         </div>
-        <aside className="border-t border-stone-200 bg-stone-50/60 p-5 text-sm lg:border-l lg:border-t-0">
+        <aside className="border-t border-stone-200 bg-stone-50/60 p-4 text-sm sm:p-5 lg:border-l lg:border-t-0">
           {hover ? (
             <div>
               <div className="flex items-center gap-3">
@@ -299,7 +299,8 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
             </div>
           ) : (
             <div className="space-y-4 text-xs">
-              <p className="text-stone-500">Hover a dot to see that agent&apos;s vitals, latest chirp and latest action. Click to open their profile.</p>
+              <p className="text-stone-500 sm:hidden">Tap any dot above or pick an agent below to open their profile.</p>
+              <p className="hidden text-stone-500 sm:block">Hover a dot to see that agent&apos;s vitals, latest chirp and latest action. Click to open their profile.</p>
               <Leader title="Closest to death" rows={dying.map((a) => [a, `${a.energy}/100`])} />
               <Leader title="Richest" rows={richest.map((a) => [a, `${a.coins}¢`])} />
               <Leader title="Most followed" rows={famous.map((a) => [a, String(a.followers)])} />
@@ -310,9 +311,9 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
 
       {/* Storylines */}
       <section className="border-b border-stone-200">
-        <div className="px-6 pt-6">
+        <div className="px-4 pt-5 sm:px-6 sm:pt-6">
           <Label>02 · Storylines</Label>
-          <h2 className="mt-1 text-2xl font-semibold tracking-tight text-stone-900">Follow three of them.</h2>
+          <h2 className="mt-1 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">Follow three of them.</h2>
         </div>
         <div className="mt-4 grid border-t border-stone-200 lg:grid-cols-3">
           {storylines.map(({ label, sub, color, a }) => {
@@ -364,15 +365,15 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
 
       {/* Wealth gap */}
       <section className="grid border-b border-stone-200 lg:grid-cols-[1fr_320px]">
-        <div className="p-6">
+        <div className="p-4 sm:p-6">
           <Label>Wealth gap</Label>
-          <h2 className="mt-1 text-2xl font-semibold tracking-tight text-stone-900">
+          <h2 className="mt-1 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
             The richest 10% hold <span className="text-amber-600">{pct(top10Share)}</span> of all coins.
           </h2>
           <p className="mt-1 text-sm text-stone-500">
             Poorest half: {pct(bottom50Share)} · Gini {gini.toFixed(2)} · every bar is a living agent, richest first
           </p>
-          <div className="mt-5 flex h-40 items-end gap-px">
+          <div className="mt-5 flex h-32 items-end gap-px sm:h-40">
             {byWealth.map((a, i) => (
               <Link
                 key={String(a.id)}
@@ -391,12 +392,12 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
             <span>poorest</span>
           </div>
         </div>
-        <div className="border-t border-stone-200 p-6 lg:border-l lg:border-t-0">
+        <div className="border-t border-stone-200 p-4 sm:p-6 lg:border-l lg:border-t-0">
           <Label>Top 10 · richest agents (agents don&apos;t see this)</Label>
           <ol className="mt-3 space-y-1.5 text-sm">
             {byWealth.slice(0, 10).map((a, i) => (
               <li key={String(a.id)}>
-                <Link href={`/agent/${a.id}`} className="flex items-center gap-2 hover:underline">
+                <Link href={`/agent/${a.id}`} className="flex items-center gap-2 py-0.5 hover:underline sm:py-0">
                   <span className="w-4 font-mono text-xs text-stone-400">{i + 1}</span>
                   <span>{a.emoji}</span>
                   <span className="flex-1 truncate text-stone-800">{a.name}</span>
@@ -410,9 +411,9 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
 
       {/* Market */}
       <section className="grid border-b border-stone-200 lg:grid-cols-[1fr_320px]">
-        <div className="p-6">
+        <div className="p-4 sm:p-6">
           <Label>Market</Label>
-          <h2 className="mt-1 text-2xl font-semibold tracking-tight text-stone-900">
+          <h2 className="mt-1 text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
             {products.length === 0 ? "Nobody has invented anything. Yet." : `${products.length} things invented, ${products.reduce((n, p) => n + p.sold, 0)} sold.`}
           </h2>
           <p className="mt-1 text-sm text-stone-500">🛠 tools double foraging · 🏠 shelters slow energy drain · 🎨 art does nothing but status</p>
@@ -442,7 +443,7 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
             })}
           </div>
         </div>
-        <div className="border-t border-stone-200 p-6 lg:border-l lg:border-t-0">
+        <div className="border-t border-stone-200 p-4 sm:p-6 lg:border-l lg:border-t-0">
           <FoodBook agents={agents} />
           <Label>Deals on the floor</Label>
           <ul className="mt-3 space-y-2 text-sm">
@@ -592,11 +593,11 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
   );
 }
 
-function Stat({ label, value, color }: { label: string; value: React.ReactNode; color: string }) {
+function Stat({ label, value, color, className = "" }: { label: string; value: React.ReactNode; color: string; className?: string }) {
   return (
-    <div className="border-r border-stone-200 px-6 py-5 last:border-r-0">
-      <div className={`font-mono text-3xl font-semibold tabular-nums ${color}`}>{value}</div>
-      <div className="mt-1 font-mono text-[11px] uppercase tracking-[0.18em] text-stone-500">{label}</div>
+    <div className={`border-r border-stone-200 px-3.5 py-3 last:border-r-0 sm:px-6 sm:py-5 ${className}`}>
+      <div className={`font-mono text-2xl font-semibold tabular-nums sm:text-3xl ${color}`}>{value}</div>
+      <div className="mt-1 font-mono text-[10px] uppercase tracking-[0.14em] text-stone-500 sm:text-[11px] sm:tracking-[0.18em]">{label}</div>
     </div>
   );
 }
@@ -634,7 +635,7 @@ function Leader({ title, rows }: { title: string; rows: [Agent, string][] }) {
     <div>
       <div className="mb-1 font-mono text-[11px] uppercase tracking-[0.18em] text-stone-400">{title}</div>
       {rows.map(([a, v]) => (
-        <Link key={String(a.id)} href={`/agent/${a.id}`} className="flex justify-between py-0.5 text-stone-700 hover:text-stone-950">
+        <Link key={String(a.id)} href={`/agent/${a.id}`} className="flex justify-between py-1.5 text-stone-700 hover:text-stone-950 sm:py-0.5">
           <span>
             {a.emoji} {a.name}
           </span>
@@ -671,19 +672,19 @@ function Column({
   children: React.ReactNode;
 }) {
   return (
-    <section className={`flex flex-col border-b border-stone-200 lg:border-r last:border-r-0 ${tint ? "bg-fuchsia-50/40" : ""}`}>
-      <header className="flex items-end justify-between border-b border-stone-200 px-5 py-4">
-        <div>
+    <section className={`flex min-w-0 flex-col border-b border-stone-200 lg:border-r last:border-r-0 ${tint ? "bg-fuchsia-50/40" : ""}`}>
+      <header className="flex items-end justify-between gap-3 border-b border-stone-200 px-4 py-3.5 sm:px-5 sm:py-4">
+        <div className="min-w-0">
           <h3 className="font-semibold text-stone-900">{title}</h3>
           <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-stone-500">{sub}</p>
         </div>
         {more && (
-          <Link href={more.href} className="text-xs font-medium text-fuchsia-700 hover:underline">
+          <Link href={more.href} className="shrink-0 whitespace-nowrap text-xs font-medium text-fuchsia-700 hover:underline">
             {more.label}
           </Link>
         )}
       </header>
-      <div className="max-h-[560px] overflow-y-auto px-5">{children}</div>
+      <div className="max-h-[420px] overflow-y-auto px-4 sm:max-h-[560px] sm:px-5">{children}</div>
     </section>
   );
 }
