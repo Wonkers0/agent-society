@@ -29,7 +29,7 @@ async function load() {
   const since: string = world?.started_at ?? "1970-01-01T00:00:00Z";
   const run = (q: any) => q.gte("created_at", since); // eslint-disable-line @typescript-eslint/no-explicit-any
 
-  const [toolRows, topRows, active, agentTotal, deadTotal, deadRows, orders, openBuy, openSell, filledOrders, dms, offers, offersAccepted, offersRejected, offersOpen, gifts, posts, purchases, products] = await Promise.all([
+  const [toolRows, topRows, active, agentTotal, deadTotal, deadRows, orders, openBuy, openSell, filledOrders, hunts, huntsOk, huntsFailed, huntsOpen, meals, itemGifts, dms, offers, offersAccepted, offersRejected, offersOpen, gifts, posts, purchases, products] = await Promise.all([
     db.from("stats_tool_calls").select("tool,calls,failed").order("calls", { ascending: false }).limit(500),
     db.from("stats_agent_tool_calls").select("agent_id,calls").order("calls", { ascending: false }).order("agent_id").limit(10),
     count("stats_agent_tool_calls"),
@@ -40,6 +40,12 @@ async function load() {
     count("food_orders", (q) => run(q).eq("status", "open").eq("side", "buy")),
     count("food_orders", (q) => run(q).eq("status", "open").eq("side", "sell")),
     count("food_orders", (q) => run(q).eq("status", "filled")),
+    count("hunts", run),
+    count("hunts", (q) => run(q).eq("status", "succeeded")),
+    count("hunts", (q) => run(q).eq("status", "failed")),
+    count("hunts", (q) => run(q).eq("status", "open")),
+    count("events", (q) => run(q).eq("kind", "cook")),
+    count("events", (q) => run(q).eq("kind", "gift").not("data->>item", "is", null)),
     count("dms", run),
     count("offers", run),
     count("offers", (q) => run(q).eq("status", "accepted")),
@@ -70,7 +76,7 @@ async function load() {
   return {
     since, steps, fails, active,
     fills: (tools.get("fill_order") ?? 0) - (toolFails.get("fill_order") ?? 0),
-    orders, openBuy, openSell, filledOrders,
+    orders, openBuy, openSell, filledOrders, hunts, huntsOk, huntsFailed, huntsOpen, meals, itemGifts,
     foodPrice: world?.food_price as number | undefined, foodStock: world?.food_stock as number | undefined,
     wildFood: world?.wild_food as number | undefined,
     topAgents: top.map(([id, n]) => ({ id, name: names.get(id) ?? `#${id}`, n })),
@@ -124,10 +130,21 @@ export default async function StatsPage() {
           <Stat label="Offers accepted" value={s.offersAccepted} />
           <Stat label="Offers rejected" value={s.offersRejected} />
           <Stat label="Offers still open" value={s.offersOpen} />
-          <Stat label="Food orders posted" value={s.orders} note={`${s.openBuy} buy / ${s.openSell} sell open`} />
-          <Stat label="Order fills" value={s.fills} note={`${s.filledOrders} orders fully filled`} />
-          <Stat label="Commons food price" value={s.foodPrice != null ? `${s.foodPrice}¢` : "–"} note={s.foodStock != null ? `${s.foodStock} in stock` : undefined} />
-          <Stat label="Wild food left" value={s.wildFood ?? "–"} />
+          {s.orders > 0 ? (
+            <>
+              <Stat label="Food orders posted" value={s.orders} note={`${s.openBuy} buy / ${s.openSell} sell open`} />
+              <Stat label="Order fills" value={s.fills} note={`${s.filledOrders} orders fully filled`} />
+              <Stat label="Commons food price" value={s.foodPrice ? `${s.foodPrice}¢` : "–"} note={s.foodStock ? `${s.foodStock} in stock` : undefined} />
+              <Stat label="Wild food left" value={s.wildFood ?? "–"} />
+            </>
+          ) : (
+            <>
+              <Stat label="Hunts opened" value={s.hunts} note={`${s.huntsOpen} still open`} />
+              <Stat label="Hunts succeeded" value={s.huntsOk} note={`${s.huntsFailed} failed (under 3 joined)`} />
+              <Stat label="Meals cooked" value={s.meals} />
+              <Stat label="Ingredients given" value={s.itemGifts} note="give_item transfers" />
+            </>
+          )}
         </section>
 
         <div className="grid border-b border-stone-200 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
