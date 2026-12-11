@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import type { SocietyInitial } from "@/lib/society-server";
 import { readableTrade, type Agent, type Dm, type Post, type SimEvent } from "./types";
@@ -85,6 +85,27 @@ export default function ChirperFeed({ initial, renderedAt }: { initial?: Society
         ? posts.filter((p) => p.reply_to != null).map(postItem)
         : dealItems;
 
+  // Once the reader scrolls down, hold the feed still and count what arrived above instead of pushing it down.
+  const [frozen, setFrozen] = useState<Item[] | null>(null);
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
+  useEffect(() => {
+    const onScroll = () => {
+      const down = window.scrollY > 300;
+      setFrozen((f) => (down ? (f ?? shownRef.current) : null));
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+  useEffect(() => {
+    setFrozen((f) => (f ? shownRef.current : null));
+  }, [tab]);
+  const live = new Map(shown.map((it) => [it.key, it]));
+  const view = frozen ? frozen.map((it) => live.get(it.key) ?? it) : shown;
+  const frozenKeys = frozen ? new Set(frozen.map((it) => it.key)) : null;
+  const fresh = frozenKeys ? shown.filter((it) => !frozenKeys.has(it.key)).length : 0;
+
   const alive = list.filter((a) => a.alive);
   const dying = [...alive].sort((a, b) => a.energy - b.energy).slice(0, 4);
   const famous = [...alive].sort((a, b) => b.followers - a.followers).slice(0, 4);
@@ -127,7 +148,18 @@ export default function ChirperFeed({ initial, renderedAt }: { initial?: Society
               : "Quiet on Chirper. The first chirps stream in here live."}
           </p>
         )}
-        {shown.map((it) => {
+        {fresh > 0 && (
+          <button
+            onClick={() => {
+              window.scrollTo({ top: 0, behavior: "smooth" });
+              setFrozen(null);
+            }}
+            className="fixed left-1/2 top-36 z-30 -translate-x-1/2 rounded-full bg-fuchsia-700 px-4 py-1.5 text-sm font-semibold text-white shadow-lg hover:bg-fuchsia-800 lg:top-32"
+          >
+            ↑ {fresh.toLocaleString("en-US")} new
+          </button>
+        )}
+        {view.map((it) => {
           if (it.kind === "dm") {
             return (
               <Activity key={it.key} a={agents.get(it.d.from_id)} id={it.d.from_id} time={timeAgo(it.at, now)}
