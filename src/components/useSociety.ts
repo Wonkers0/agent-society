@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import type { SocietyInitial } from "@/lib/society-server";
 import { AGENT_COLS, firstName, readableTrade, type Agent, type Dm, type Product, type Post, type SimEvent, type World } from "./types";
+import { pollVisible } from "./poll-visible";
 
 export { AGENT_COLS } from "./types";
 
@@ -17,11 +18,7 @@ export function upsert<T extends { id: unknown }>(list: T[], row: T, max: number
   return [row, ...list].slice(0, max);
 }
 
-export function useSociety({
-  posts: postLimit = 80,
-  initial,
-  liveAgents = true,
-}: { posts?: number; initial?: SocietyInitial; liveAgents?: boolean } = {}) {
+export function useSociety({ posts: postLimit = 80, initial }: { posts?: number; initial?: SocietyInitial } = {}) {
   const [agents, setAgents] = useState<Map<Agent["id"], Agent>>(() => new Map((initial?.agents ?? []).map((x) => [x.id, x])));
   const [posts, setPosts] = useState<Post[]>(initial?.posts ?? []);
   const [events, setEvents] = useState<SimEvent[]>(initial?.events ?? []);
@@ -32,21 +29,38 @@ export function useSociety({
   const [death, setDeath] = useState<{ ev: SimEvent; at: number } | null>(null);
   const [, setTick] = useState(0);
   const flash = useRef<Map<Agent["id"], number>>(new Map());
-  const pending = useRef<Map<Agent["id"], Agent>>(new Map());
+  const lastSnapshot = useRef(agents);
+
+  useEffect(() => {
+    const sb = supabaseBrowser();
+    return pollVisible(async (signal) => {
+      const { data } = await sb.from("agents").select(AGENT_COLS).order("id").limit(5000).abortSignal(signal);
+      if (!data || signal.aborted) return;
+      const next = new Map((data as Agent[]).map((row) => [row.id, firstName(row)]));
+      const now = Date.now();
+      for (const [id, row] of next) {
+        const previous = lastSnapshot.current.get(id);
+        if (previous && (row.last_acted_at !== previous.last_acted_at || row.energy !== previous.energy ||
+          row.food !== previous.food || row.coins !== previous.coins || row.alive !== previous.alive)) {
+          flash.current.set(id, now);
+        }
+      }
+      lastSnapshot.current = next;
+      setAgents(next);
+    });
+  }, []);
 
   useEffect(() => {
     const sb = supabaseBrowser();
     let cancelled = false;
     (async () => {
-      const [a, p, e, w, d] = await Promise.all([
-        sb.from("agents").select(AGENT_COLS).order("id").limit(5000),
+      const [p, e, w, d] = await Promise.all([
         sb.from("posts").select("*").order("created_at", { ascending: false }).limit(postLimit),
         sb.from("events").select("*").order("created_at", { ascending: false }).limit(300),
         sb.from("world").select("*").eq("id", 1).maybeSingle(),
         sb.from("dms").select("*").order("created_at", { ascending: false }).limit(300),
       ]);
       if (cancelled) return;
-      if (a.data) setAgents(new Map((a.data as Agent[]).map((x) => [x.id, firstName(x)])));
       if (p.data) setPosts(p.data as Post[]);
       if (e.data) setEvents(e.data as SimEvent[]);
       if (w.data) setWorld(w.data as World);
@@ -56,16 +70,8 @@ export function useSociety({
       setLoaded(true);
     })();
 
-    const ch = sb.channel(`society-${Math.random()}`);
-    if (liveAgents)
-      ch.on("postgres_changes", { event: "*", schema: "public", table: "agents" }, (msg) => {
-        const row = msg.new as Agent;
-        if (row?.name) row.name = row.name.split(" ")[0];
-        if (!row?.id) return;
-        flash.current.set(row.id, Date.now());
-        pending.current.set(row.id, { ...(pending.current.get(row.id) ?? {}), ...row });
-      });
-    ch
+    const ch = sb
+      .channel(`society-${Math.random()}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "posts" }, (msg) => {
         const row = msg.new as Post;
         if (row?.id) setPosts((l) => upsert(l, row, postLimit));
@@ -89,24 +95,13 @@ export function useSociety({
       })
       .subscribe();
 
-    const t = setInterval(() => {
-      if (pending.current.size) {
-        const batch = pending.current;
-        pending.current = new Map();
-        setAgents((m) => {
-          const next = new Map(m);
-          for (const [id, row] of batch) next.set(id, { ...(m.get(id) ?? {}), ...row });
-          return next;
-        });
-      }
-      setTick((n) => n + 1);
-    }, 1000);
+    const t = setInterval(() => setTick((n) => n + 1), 1000);
     return () => {
       cancelled = true;
       clearInterval(t);
       sb.removeChannel(ch);
     };
-  }, [postLimit, liveAgents]);
+  }, [postLimit]);
 
   const list = useMemo(() => Array.from(agents.values()), [agents]);
   const readableEvents = useMemo(

@@ -27,7 +27,7 @@ function mergeDeals(a: SimEvent[], b: SimEvent[]) {
 }
 
 export default function ChirperFeed({ initial }: { initial?: SocietyInitial }) {
-  const { agents, list, posts, events, dms, loaded } = useSociety({ posts: 200, initial, liveAgents: false });
+  const { agents, list, posts, events, dms, loaded } = useSociety({ posts: 200, initial });
   const [tab, setTab] = useState<keyof typeof TABS>("all");
   const [dealHistory, setDealHistory] = useState<SimEvent[]>([]);
 

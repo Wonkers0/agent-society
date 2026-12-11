@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
-import { firstName, type Agent, type Dm, type Post, type SimEvent } from "./types";
+import { AGENT_COLS, firstName, type Agent, type Dm, type Post, type SimEvent } from "./types";
 import { energyColor, moodColor, timeAgo } from "./mood";
 import { Bars, EVENT_ICON, stripName } from "./LiveSociety";
 import TraceTab from "./TraceTab";
 import { Avatar, Chirp } from "./Chirp";
+import { pollVisible } from "./poll-visible";
 
 type Tab = "chirps" | "thoughts" | "dms" | "life" | "trace";
 
@@ -29,16 +30,19 @@ export default function AgentProfile({ id }: { id: string }) {
 
   useEffect(() => {
     const sb = supabaseBrowser();
+    const stopPolling = pollVisible(async (signal) => {
+      const { data, error } = await sb.from("agents").select(AGENT_COLS).eq("id", id).abortSignal(signal).maybeSingle();
+      if (error || signal.aborted) return;
+      setMissing(!data);
+      setAgent(data ? firstName(data as Agent) : null);
+    });
     (async () => {
-      const [a, p, d, e, all] = await Promise.all([
-        sb.from("agents").select("*").eq("id", id).maybeSingle(),
+      const [p, d, e, all] = await Promise.all([
         sb.from("posts").select("*").eq("agent_id", id).order("created_at", { ascending: false }).limit(80),
         sb.from("dms").select("*").or(`from_id.eq.${id},to_id.eq.${id}`).order("created_at", { ascending: false }).limit(200),
         sb.from("events").select("*").or(`agent_id.eq.${id},target_id.eq.${id}`).order("created_at", { ascending: false }).limit(200),
         sb.from("agents").select("id,name,emoji,handle,alive,mood,energy").limit(5000),
       ]);
-      if (!a.data) setMissing(true);
-      setAgent(a.data ? firstName(a.data as Agent) : null);
       const ps = (p.data as Post[]) ?? [];
       setPosts(ps);
       setDms((d.data as Dm[]) ?? []);
@@ -53,9 +57,6 @@ export default function AgentProfile({ id }: { id: string }) {
 
     const ch = sb
       .channel(`agent-${id}`)
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "agents", filter: `id=eq.${id}` }, (m) =>
-        setAgent((prev) => firstName({ ...(prev as Agent), ...(m.new as Agent) })),
-      )
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "posts", filter: `agent_id=eq.${id}` }, (m) =>
         setPosts((l) => [m.new as Post, ...l]),
       )
@@ -69,6 +70,7 @@ export default function AgentProfile({ id }: { id: string }) {
       })
       .subscribe();
     return () => {
+      stopPolling();
       sb.removeChannel(ch);
     };
   }, [id]);
