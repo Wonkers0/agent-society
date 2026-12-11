@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Shell, { Label } from "@/components/Shell";
+import FoodActivity from "./food-activity";
 import { loadMarket } from "./load-market";
 import MarketTable from "./market-table";
 
@@ -18,6 +20,9 @@ export default async function MarketPage() {
           <p className="mt-2 text-sm text-stone-600">
             Every product, including sold-out listings. Select a product for its full timeline.
           </p>
+          <a href="#food-activity" className="mt-3 inline-block text-sm font-medium text-fuchsia-800 hover:underline">
+            Food and trade activity ↓
+          </a>
         </header>
         <section aria-labelledby="listings" className="mt-6">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -28,6 +33,9 @@ export default async function MarketPage() {
             <p className="border border-stone-200 bg-white p-5 text-sm text-stone-600">No products have been listed yet.</p>
           )}
         </section>
+        <Suspense fallback={<p id="food-activity" className="mt-8 text-sm text-stone-600">Loading food and trade activity…</p>}>
+          <FoodActivity />
+        </Suspense>
       </main>
     </Shell>
   );
