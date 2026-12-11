@@ -13,15 +13,30 @@ async function tick(req: NextRequest) {
   const db = simDb();
   const { data: agents, error } = await db.rpc("claim_agents", { p_n: n, p_secret: secret });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  const shared = await loadShared(db);
-  const results = await Promise.allSettled(
-    (agents ?? []).map((a: Parameters<typeof runTurn>[1]) =>
-      runTurn(db, a, shared, secret).catch(async (e) => {
-        await db.rpc("refund_turn", { p_agent: a.id, p_secret: secret });
+  const started = Date.now();
+  let shared = await loadShared(db);
+  let sharedAt = Date.now();
+  const fresh = async () => {
+    if (Date.now() - sharedAt > 10_000) { sharedAt = Date.now(); shared = await loadShared(db); }
+    return shared;
+  };
+  type A = Parameters<typeof runTurn>[1];
+  const loop = async (a: A) => {
+    let last: Awaited<ReturnType<typeof runTurn>> | null = null;
+    let me: A | undefined = a;
+    while (me) {
+      const cur: A = me;
+      last = await runTurn(db, cur, await fresh(), secret).catch(async (e) => {
+        await db.rpc("refund_turn", { p_agent: cur.id, p_secret: secret });
         throw e;
-      }),
-    ),
-  );
+      });
+      if (Date.now() - started > 20_000) break;
+      const { data } = await db.rpc("touch_agent", { p_agent: cur.id, p_secret: secret });
+      me = (data as A[] | null)?.[0];
+    }
+    return last;
+  };
+  const results = await Promise.allSettled((agents ?? []).map((a: A) => loop(a)));
   return NextResponse.json({
     claimed: agents?.length ?? 0,
     ok: results.filter((r) => r.status === "fulfilled").length,

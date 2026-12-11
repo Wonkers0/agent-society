@@ -6,8 +6,9 @@ const first = (name: string) => name.split(" ")[0];
 
 export const MODEL = process.env.SIM_MODEL || "openai/gpt-6-luna";
 export const FALLBACK_MODEL = process.env.SIM_FALLBACK_MODEL || "google/gemini-2.5-flash-lite";
-const MAX_STEPS = 8;
+const MAX_STEPS = 30;
 const KEEP_MESSAGES = 40;
+const CHUNK_MS = 15_000;
 const REASONING_EFFORT = "none";
 let primaryBlockedUntil = 0;
 
@@ -42,13 +43,19 @@ function buildTools(db: SupabaseClient, agentId: number, secret: string, names: 
   return tools;
 }
 
-async function think(system: string, messages: ModelMessage[], tools: ToolSet) {
+type Partial_ = { steps: Step[]; messages: ModelMessage[] };
+async function think(system: string, messages: ModelMessage[], tools: ToolSet, partial: Partial_) {
+  const t0 = Date.now();
   const call = (model: string) =>
     generateText({
       model, system, messages, tools,
-      stopWhen: isStepCount(MAX_STEPS),
+      stopWhen: [isStepCount(MAX_STEPS), () => Date.now() - t0 > CHUNK_MS],
+      onStepFinish: (st) => {
+        partial.steps.push(...st.toolResults.map((tr) => ({ tool: tr.toolName, args: tr.input, result: tr.output })));
+        partial.messages = st.response.messages;
+      },
       providerOptions: model.startsWith("openai/") ? { openai: { reasoningEffort: REASONING_EFFORT } } : undefined,
-      abortSignal: AbortSignal.timeout(45000),
+      abortSignal: AbortSignal.timeout(30000),
     });
   if (Date.now() >= primaryBlockedUntil) {
     try {
@@ -188,18 +195,22 @@ export async function runTurn(db: SupabaseClient, me: Agent, s: Shared, secret: 
   let error: string | null = null;
   let stopReason = "error";
   let convo = messages;
+  const partial: Partial_ = { steps: [], messages: [] };
   try {
-    const r = await think(system, messages, tools);
+    const r = await think(system, messages, tools, partial);
     model = r.model;
     steps = r.result.steps.flatMap((st) => st.toolResults.map((tr) => ({ tool: tr.toolName, args: tr.input, result: tr.output })));
     finalText = r.result.text || null;
     reasoning = r.result.steps.map((st) => st.reasoningText).filter(Boolean).join("\n\n") || null;
     usage = r.result.totalUsage;
-    stopReason = r.result.steps.length >= MAX_STEPS ? "chunk_step_limit" : `model_finished:${r.result.finishReason}`;
+    stopReason = r.result.finishReason === "tool-calls" ? "chunk_boundary" : `model_finished:${r.result.finishReason}`;
     convo = [...messages, ...r.result.response.messages];
   } catch (e) {
     error = String(e).slice(0, 500);
-    if (steps.length === 0) throw e;
+    if (partial.steps.length === 0) throw e;
+    steps = partial.steps;
+    convo = [...messages, ...partial.messages];
+    stopReason = "aborted";
   }
   const { error: dbError } = await db.rpc("finish_turn", {
     p_agent: me.id,
