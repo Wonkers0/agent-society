@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { timeAgo } from "./mood";
+import { readableTrade } from "./types";
 
 type Step = {
   tool?: string;
@@ -161,7 +162,7 @@ export default function TraceTab({ agentId }: { agentId: string }) {
                   </div>
                   {(s.result ?? s.output) != null && (
                     <div className="mt-1 text-emerald-700">
-                      → {show(s.result ?? s.output)}
+                      → {readableTrade(show(s.result ?? s.output))}
                     </div>
                   )}
                 </li>

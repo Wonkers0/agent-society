@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
-import type { Agent } from "./types";
+import { readableTrade, type Agent } from "./types";
 import { Avatar } from "./Chirp";
 import { Label } from "./Shell";
 import { timeAgo } from "./mood";
@@ -20,6 +20,10 @@ function score(t: Trace) {
 }
 
 function happened(s: Step): string {
+  return readableTrade(rawHappened(s)) ?? "";
+}
+
+function rawHappened(s: Step): string {
   const r = s.result as { happened?: string[]; result?: string; error?: string; code?: string } | string | null | undefined;
   if (r && typeof r === "object") {
     if (r.error) return `error: ${r.error}`;

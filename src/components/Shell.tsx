@@ -14,7 +14,7 @@ export default function Shell({ tab, children }: { tab?: Tab; children: React.Re
       {label}
     </Link>
   );
-  const tabs = (
+  const primary = (
     <>
       <Link href="/tour" className="flex shrink-0 items-center whitespace-nowrap border-r border-stone-200 px-3 text-xs font-medium text-stone-600 transition-colors hover:bg-stone-100 hover:text-stone-900 lg:border-l lg:border-r-0 lg:px-4 lg:text-sm">
         Tour
@@ -23,11 +23,22 @@ export default function Shell({ tab, children }: { tab?: Tab; children: React.Re
       {t("chirper", "/chirper", "Chirper")}
       {t("market", "/market", "Market")}
       {t("news", "/news", "News")}
+    </>
+  );
+  const more = (
+    <>
       {t("trends", "/trends", "Trends")}
       {t("network", "/network", "Network")}
       {t("stats", "/stats", "Stats")}
       {t("replay", "/replay", "Replay")}
       {t("graveyard", "/graveyard", "Graveyard")}
+    </>
+  );
+  const moreActive = tab === "trends" || tab === "network" || tab === "stats" || tab === "replay" || tab === "graveyard";
+  const tabs = (
+    <>
+      {primary}
+      {more}
     </>
   );
   return (
@@ -42,7 +53,22 @@ export default function Shell({ tab, children }: { tab?: Tab; children: React.Re
           </span>
           <div className="ml-auto flex shrink-0 items-stretch">
             <AgentSearch />
-            <div className="hidden items-stretch lg:flex">{tabs}</div>
+            <div className="hidden items-stretch xl:flex">{tabs}</div>
+            <div className="hidden items-stretch lg:flex xl:hidden">
+              {primary}
+              <details className="group relative flex items-stretch">
+                <summary
+                  className={`flex cursor-pointer list-none items-center gap-1 border-l border-stone-200 px-4 text-sm font-medium transition-colors [&::-webkit-details-marker]:hidden ${
+                    moreActive ? "bg-stone-900 text-white" : "text-stone-600 hover:bg-stone-100 hover:text-stone-900"
+                  }`}
+                >
+                  More <span aria-hidden className="text-xs transition-transform group-open:rotate-180">▾</span>
+                </summary>
+                <div className="absolute right-0 top-full flex min-w-40 flex-col border border-stone-200 bg-white shadow-lg [&>a]:h-10 [&>a]:border-b [&>a]:border-l-0 [&>a]:border-r-0 [&>a:last-child]:border-b-0">
+                  {more}
+                </div>
+              </details>
+            </div>
           </div>
         </div>
         <div className="flex h-9 overflow-x-auto border-t border-stone-200 lg:hidden">{tabs}</div>

@@ -80,16 +80,19 @@ function goods(food: number, coins: number) {
   return parts.join(" and ");
 }
 
+const OFFER_TERMS = /([\p{L}\p{N}_'#-]+) (offered|countered) ([^:.,;]+?): (\d+) food \+ (\d+) coins for (\d+) food \+ (\d+) coins/gu;
+
 export function readableTrade(text: string | null): string | null {
-  const m = text?.match(/^(.*?) offered (.+?): (\d+) food \+ (\d+) coins for (\d+) food \+ (\d+) coins$/);
-  if (!m) return text;
-  const [, from, to, gf, gc, wf, wc] = m;
-  const give = goods(+gf, +gc);
-  const want = goods(+wf, +wc);
-  if (give && want) return `${from} offered ${to} ${give} for ${want}`;
-  if (give) return `${from} offered ${to} ${give} for nothing in return`;
-  if (want) return `${from} asked ${to} for ${want}, offering nothing`;
-  return `${from} sent ${to} an empty offer`;
+  if (!text) return text;
+  return text.replace(OFFER_TERMS, (_, from: string, verb: string, to: string, gf: string, gc: string, wf: string, wc: string) => {
+    const give = goods(+gf, +gc);
+    const want = goods(+wf, +wc);
+    const v = verb === "countered" ? "countered" : "offered";
+    if (give && want) return `${from} ${v} ${to} ${give} for ${want}`;
+    if (give) return `${from} ${v} ${to} ${give} for nothing in return`;
+    if (want) return `${from} asked ${to} for ${want}, offering nothing`;
+    return `${from} sent ${to} an empty offer`;
+  });
 }
 
 export const AGENT_COLS =
