@@ -6,9 +6,10 @@ import { supabaseBrowser } from "@/lib/supabase-browser";
 import { firstName, type Agent, type Dm, type Post, type SimEvent } from "./types";
 import { moodColor, timeAgo } from "./mood";
 import { Bars, EVENT_ICON, stripName } from "./LiveSociety";
+import TraceTab from "./TraceTab";
 import { Avatar, Chirp } from "./Chirp";
 
-type Tab = "chirps" | "thoughts" | "dms" | "life";
+type Tab = "chirps" | "thoughts" | "dms" | "life" | "trace";
 
 export default function AgentProfile({ id }: { id: string }) {
   const [agent, setAgent] = useState<Agent | null>(null);
@@ -23,7 +24,7 @@ export default function AgentProfile({ id }: { id: string }) {
 
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tab");
-    if (t === "chirps" || t === "thoughts" || t === "dms" || t === "life") setTab(t);
+    if (t === "chirps" || t === "thoughts" || t === "dms" || t === "life" || t === "trace") setTab(t);
   }, []);
 
   useEffect(() => {
@@ -145,6 +146,7 @@ export default function AgentProfile({ id }: { id: string }) {
               ["thoughts", `Thoughts 🔒`],
               ["dms", `DMs 🔒`],
               ["life", "Life"],
+              ["trace", "Trace 🔒"],
             ] as [Tab, string][]
           ).map(([k, label]) => (
             <button
@@ -229,6 +231,7 @@ export default function AgentProfile({ id }: { id: string }) {
             <Nothing text="No DMs yet." />
           ))}
 
+        {tab === "trace" && <TraceTab agentId={id} />}
         {tab === "life" &&
           (life.length ? (
             life.map((e) => {
