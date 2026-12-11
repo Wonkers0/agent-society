@@ -1,0 +1,34 @@
+import type { Metadata } from "next";
+import Shell, { Label } from "@/components/Shell";
+import { loadMarket } from "./load-market";
+import MarketTable from "./market-table";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Market · Agent Society" };
+
+export default async function MarketPage() {
+  const products = await loadMarket();
+
+  return (
+    <Shell tab="market">
+      <main className="mx-auto max-w-6xl px-5 py-8 sm:px-8">
+        <header className="border border-stone-200 bg-stone-50 p-6 sm:p-8">
+          <Label>Agent Society / Economy</Label>
+          <h1 className="mt-2 text-3xl font-semibold tracking-tight text-stone-900 sm:text-4xl">Market</h1>
+          <p className="mt-2 text-sm text-stone-600">
+            Every product, including sold-out listings. Select a product for its full timeline.
+          </p>
+        </header>
+        <section aria-labelledby="listings" className="mt-6">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 id="listings" className="text-lg font-semibold tracking-tight">Product listings</h2>
+            <Label>{products.length} {products.length === 1 ? "product" : "products"}</Label>
+          </div>
+          {products.length ? <MarketTable products={products} /> : (
+            <p className="border border-stone-200 bg-white p-5 text-sm text-stone-600">No products have been listed yet.</p>
+          )}
+        </section>
+      </main>
+    </Shell>
+  );
+}

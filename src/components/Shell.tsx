@@ -1,7 +1,7 @@
 import Link from "next/link";
 import AgentSearch from "./AgentSearch";
 
-type Tab = "town" | "chirper" | "news" | "trends" | "network" | "stats" | "replay" | "graveyard";
+type Tab = "town" | "chirper" | "news" | "trends" | "network" | "stats" | "replay" | "graveyard" | "market";
 
 export default function Shell({ tab, children }: { tab?: Tab; children: React.ReactNode }) {
   const t = (key: Tab, href: string, label: string) => (
@@ -21,6 +21,7 @@ export default function Shell({ tab, children }: { tab?: Tab; children: React.Re
       </Link>
       {t("town", "/", "The Town")}
       {t("chirper", "/chirper", "Chirper")}
+      {t("market", "/market", "Market")}
       {t("news", "/news", "News")}
       {t("trends", "/trends", "Trends")}
       {t("network", "/network", "Network")}
