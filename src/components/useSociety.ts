@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
-import { firstName, type Agent, type Dm, type Product, type Post, type SimEvent, type World } from "./types";
+import type { SocietyInitial } from "@/lib/society-server";
+import { AGENT_COLS, firstName, type Agent, type Dm, type Product, type Post, type SimEvent, type World } from "./types";
 
-export const AGENT_COLS =
-  "id,name,handle,emoji,age,occupation,personality,energy,coins,food,followers,likes_received,alive,mood,thought,last_acted_at,died_at,death_note";
+export { AGENT_COLS } from "./types";
 
 export function upsert<T extends { id: unknown }>(list: T[], row: T, max: number) {
   const i = list.findIndex((x) => x.id === row.id);
@@ -17,14 +17,14 @@ export function upsert<T extends { id: unknown }>(list: T[], row: T, max: number
   return [row, ...list].slice(0, max);
 }
 
-export function useSociety({ posts: postLimit = 80 }: { posts?: number } = {}) {
-  const [agents, setAgents] = useState<Map<Agent["id"], Agent>>(new Map());
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [events, setEvents] = useState<SimEvent[]>([]);
-  const [dms, setDms] = useState<Dm[]>([]);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [world, setWorld] = useState<World | null>(null);
-  const [loaded, setLoaded] = useState(false);
+export function useSociety({ posts: postLimit = 80, initial }: { posts?: number; initial?: SocietyInitial } = {}) {
+  const [agents, setAgents] = useState<Map<Agent["id"], Agent>>(() => new Map((initial?.agents ?? []).map((x) => [x.id, x])));
+  const [posts, setPosts] = useState<Post[]>(initial?.posts ?? []);
+  const [events, setEvents] = useState<SimEvent[]>(initial?.events ?? []);
+  const [dms, setDms] = useState<Dm[]>(initial?.dms ?? []);
+  const [products, setProducts] = useState<Product[]>(initial?.products ?? []);
+  const [world, setWorld] = useState<World | null>(initial?.world ?? null);
+  const [loaded, setLoaded] = useState(!!initial);
   const [death, setDeath] = useState<{ ev: SimEvent; at: number } | null>(null);
   const [, setTick] = useState(0);
   const flash = useRef<Map<Agent["id"], number>>(new Map());

@@ -74,3 +74,6 @@ export type Product = {
 export function firstName<T extends { name: string }>(a: T): T {
   return { ...a, name: a.name.split(" ")[0] };
 }
+
+export const AGENT_COLS =
+  "id,name,handle,emoji,age,occupation,personality,energy,coins,food,followers,likes_received,alive,mood,thought,last_acted_at,died_at,death_note";

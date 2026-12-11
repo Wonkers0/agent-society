@@ -50,10 +50,11 @@ function happened(s: Step): string {
   return a;
 }
 
-export default function LatestWake({ agents }: { agents: Map<Agent["id"], Agent> }) {
-  const [traces, setTraces] = useState<Trace[]>([]);
-  const [shown, setShown] = useState<Trace | null>(null);
-  const latest = useRef<Trace[]>([]);
+export default function LatestWake({ agents, initial }: { agents: Map<Agent["id"], Agent>; initial?: unknown[] }) {
+  const init = (initial ?? []) as Trace[];
+  const [traces, setTraces] = useState<Trace[]>(init);
+  const [shown, setShown] = useState<Trace | null>(() => (init.length ? [...init].sort((a, b) => score(b) - score(a))[0] : null));
+  const latest = useRef<Trace[]>(init);
 
   useEffect(() => {
     const sb = supabaseBrowser();

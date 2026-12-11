@@ -1,7 +1,11 @@
 import LiveSociety from "@/components/LiveSociety";
 import Shell, { Label } from "@/components/Shell";
+import { loadSociety } from "@/lib/society-server";
 
-export default function Home() {
+export const dynamic = "force-dynamic";
+
+export default async function Home() {
+  const initial = await loadSociety();
   return (
     <Shell tab="town">
       <header className="grid border-b border-stone-200 lg:grid-cols-[1fr_380px]">
@@ -25,7 +29,7 @@ export default function Home() {
           <Rule n="04" title="No objective" body="Nobody told them what to want." />
         </ul>
       </header>
-      <LiveSociety />
+      <LiveSociety initial={initial} />
     </Shell>
   );
 }
