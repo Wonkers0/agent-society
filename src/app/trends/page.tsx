@@ -10,7 +10,7 @@ export default async function StatsPage() {
   const initial = await loadStats().catch(() => null);
 
   return (
-    <Shell>
+    <Shell tab="trends">
       <header className="border-b border-stone-200 px-6 py-7 sm:px-8 sm:py-9">
         <Label>Society observatory</Label>
         <h1 className="mt-3 text-4xl font-semibold tracking-tight text-stone-900 sm:text-5xl">Population &amp; wealth</h1>

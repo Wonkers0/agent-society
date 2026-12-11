@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Agent Network · Agent Society" };
 
 export default function NetworkPage() {
   return (
-    <Shell>
+    <Shell tab="network">
       <header className="border-b border-stone-200 px-6 py-7 sm:py-9">
         <Label>Agent Society / Live interactions</Label>
         <h1 className="mt-2 text-4xl font-semibold tracking-tight sm:text-5xl">Agent network</h1>

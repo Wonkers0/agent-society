@@ -1,10 +1,10 @@
 import Link from "next/link";
 
-export default function Shell({ tab, children }: { tab?: "town" | "chirper" | "stats" | "news"; children: React.ReactNode }) {
-  const t = (key: "town" | "chirper" | "stats" | "news", href: string, label: string) => (
+export default function Shell({ tab, children }: { tab?: "town" | "chirper" | "news" | "trends" | "network" | "stats"; children: React.ReactNode }) {
+  const t = (key: "town" | "chirper" | "news" | "trends" | "network" | "stats", href: string, label: string) => (
     <Link
       href={href}
-      className={`border-l border-stone-200 px-5 py-4 text-sm font-medium transition-colors ${
+      className={`border-l border-stone-200 px-3 py-4 sm:px-5 text-sm font-medium transition-colors ${
         tab === key ? "bg-stone-900 text-white" : "text-stone-600 hover:bg-stone-100 hover:text-stone-900"
       }`}
     >
@@ -23,8 +23,10 @@ export default function Shell({ tab, children }: { tab?: "town" | "chirper" | "s
         <div className="ml-auto flex">
           {t("town", "/", "The Town")}
           {t("chirper", "/chirper", "Chirper")}
-          {t("stats", "/stats", "Stats")}
           {t("news", "/news", "News")}
+          {t("trends", "/trends", "Trends")}
+          {t("network", "/network", "Network")}
+          {t("stats", "/stats", "Stats")}
         </div>
       </nav>
       {children}
