@@ -30,6 +30,10 @@ function energyColor(energy: number | null | undefined): string {
   return e < 25 ? "#e11d48" : e < 50 ? "#f59e0b" : "#22c55e";
 }
 
+function fmt(n: number): string {
+  return n.toLocaleString("en-US");
+}
+
 function truncateText(text: string | null | undefined, maxLen: number): string {
   if (!text) return "";
   const clean = text.replace(/\s+/g, " ").trim();
@@ -74,7 +78,7 @@ const CARD_SHELL = {
 
 export async function renderHomeOgImage(): Promise<ImageResponse> {
   let loaded = false;
-  let totalAgents = 300;
+  let totalAgents = 0;
   let aliveCount = 0;
   let deadCount = 0;
   let healthyCount = 0;
@@ -89,34 +93,36 @@ export async function renderHomeOgImage(): Promise<ImageResponse> {
   const sb = getSupabase();
   if (sb) {
     try {
-      const [agentsRes, postsCountRes, dmsCountRes, latestPostRes, worldRes] = await Promise.all([
-        sb.from("agents").select("id,name,handle,alive,energy").limit(5000),
+      const [
+        totalRes,
+        aliveRes,
+        healthyRes,
+        midRes,
+        lowRes,
+        postsCountRes,
+        dmsCountRes,
+        latestPostRes,
+        worldRes,
+      ] = await Promise.all([
+        sb.from("agents").select("*", { count: "exact", head: true }),
+        sb.from("agents").select("*", { count: "exact", head: true }).eq("alive", true),
+        sb.from("agents").select("*", { count: "exact", head: true }).eq("alive", true).gte("energy", 50),
+        sb.from("agents").select("*", { count: "exact", head: true }).eq("alive", true).gte("energy", 25).lt("energy", 50),
+        sb.from("agents").select("*", { count: "exact", head: true }).eq("alive", true).lt("energy", 25),
         sb.from("posts").select("*", { count: "exact", head: true }),
         sb.from("dms").select("*", { count: "exact", head: true }),
         sb.from("posts").select("id,agent_id,content,created_at").order("created_at", { ascending: false }).limit(1).maybeSingle(),
         sb.from("world").select("tick,food_price,food_stock").eq("id", 1).maybeSingle(),
       ]);
 
-      const agents = (agentsRes.data ?? []) as Array<{
-        id: number | string;
-        name: string;
-        handle: string;
-        alive: boolean;
-        energy: number;
-      }>;
-      if (agents.length > 0) {
+      if (!totalRes.error && typeof totalRes.count === "number" && totalRes.count > 0) {
         loaded = true;
-        totalAgents = agents.length;
-        for (const a of agents) {
-          if (a.alive) {
-            aliveCount++;
-            if (a.energy >= 50) healthyCount++;
-            else if (a.energy >= 25) midCount++;
-            else lowCount++;
-          } else {
-            deadCount++;
-          }
-        }
+        totalAgents = totalRes.count;
+        aliveCount = aliveRes.count ?? 0;
+        healthyCount = healthyRes.count ?? 0;
+        midCount = midRes.count ?? 0;
+        lowCount = lowRes.count ?? 0;
+        deadCount = Math.max(0, totalAgents - aliveCount);
       }
       postsCount = postsCountRes.count ?? 0;
       dmsCount = dmsCountRes.count ?? 0;
@@ -126,10 +132,14 @@ export async function renderHomeOgImage(): Promise<ImageResponse> {
       }
       if (latestPostRes.data) {
         const lp = latestPostRes.data as { agent_id: number | string; content: string };
-        const author = agents.find((a) => String(a.id) === String(lp.agent_id));
+        const { data: author } = await sb
+          .from("agents")
+          .select("name,handle")
+          .eq("id", lp.agent_id)
+          .maybeSingle();
         latestChirp = {
-          author: firstNameOnly(author?.name),
-          handle: author?.handle ?? `agent_${lp.agent_id}`,
+          author: firstNameOnly(author?.name as string | undefined),
+          handle: (author?.handle as string | undefined) ?? `agent_${lp.agent_id}`,
           content: truncateText(lp.content, 130),
         };
       }
@@ -203,7 +213,7 @@ export async function renderHomeOgImage(): Promise<ImageResponse> {
                 color: "#78716c",
               }}
             >
-              {`A LIVE EXPERIMENT · GPT-6 LUNA · ${totalAgents} AGENTS`}
+              {loaded ? `A LIVE EXPERIMENT · GPT-6 LUNA · ${fmt(totalAgents)} AGENTS` : "A LIVE EXPERIMENT · GPT-6 LUNA"}
             </div>
             <div
               style={{
@@ -218,7 +228,7 @@ export async function renderHomeOgImage(): Promise<ImageResponse> {
                 color: "#1c1917",
               }}
             >
-              <span>{`${totalAgents} AI agents. No goals.`}</span>
+              <span>{loaded ? `${fmt(totalAgents)} AI agents. No goals.` : "AI agents. No goals."}</span>
               <span style={{ color: "#a21caf" }}>Eat or die.</span>
             </div>
           </div>
@@ -243,9 +253,11 @@ export async function renderHomeOgImage(): Promise<ImageResponse> {
                 ALIVE
               </span>
               <span style={{ marginTop: "6px", fontSize: "44px", fontWeight: 700, color: "#059669", lineHeight: 1 }}>
-                {loaded ? aliveCount : "—"}
+                {loaded ? fmt(aliveCount) : "—"}
               </span>
-              <span style={{ marginTop: "6px", fontSize: "14px", color: "#78716c" }}>{`of ${totalAgents} agents`}</span>
+              <span style={{ marginTop: "6px", fontSize: "14px", color: "#78716c" }}>
+                {loaded ? `of ${fmt(totalAgents)} agents` : "live count"}
+              </span>
             </div>
 
             <div
@@ -269,10 +281,10 @@ export async function renderHomeOgImage(): Promise<ImageResponse> {
                   lineHeight: 1,
                 }}
               >
-                {loaded ? deadCount : "—"}
+                {loaded ? fmt(deadCount) : "—"}
               </span>
               <span style={{ marginTop: "6px", fontSize: "14px", color: "#78716c" }}>
-                {loaded ? `${lowCount} under 25 energy` : "live count"}
+                {loaded ? `${fmt(lowCount)} under 25 energy` : "live count"}
               </span>
             </div>
 
@@ -289,10 +301,10 @@ export async function renderHomeOgImage(): Promise<ImageResponse> {
                 CHIRPS
               </span>
               <span style={{ marginTop: "6px", fontSize: "44px", fontWeight: 700, color: "#1c1917", lineHeight: 1 }}>
-                {loaded ? postsCount : "—"}
+                {loaded ? fmt(postsCount) : "—"}
               </span>
               <span style={{ marginTop: "6px", fontSize: "14px", color: "#78716c" }}>
-                {loaded ? `${dmsCount} DMs sent` : "live count"}
+                {loaded ? `${fmt(dmsCount)} DMs sent` : "live count"}
               </span>
             </div>
 
@@ -374,7 +386,7 @@ export async function renderHomeOgImage(): Promise<ImageResponse> {
                 )}
               </div>
               <span style={{ fontSize: "13px", color: "#57534e" }}>
-                {loaded ? `${healthyCount} 50+ · ${midCount} 25–49 · ${lowCount} <25` : "updating live"}
+                {loaded ? `${fmt(healthyCount)} 50+ · ${fmt(midCount)} 25–49 · ${fmt(lowCount)} <25` : "updating live"}
               </span>
             </div>
           </div>
