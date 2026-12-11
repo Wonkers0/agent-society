@@ -1,9 +1,9 @@
 import { createClient } from "@supabase/supabase-js";
 
 export type Ref = { kind: "agent"; id: number; name: string } | { kind: "post"; id: number; authorId: number; text: string };
-export type Fact = { id: string; section: "Deaths" | "Trades" | "Refused" | "Prices" | "Threads"; text: string; refs: Ref[]; at: string; score: number };
+export type Fact = { id: string; section: "Deaths" | "Hunts" | "Kitchen" | "Trades" | "Refused" | "Prices" | "Threads"; text: string; refs: Ref[]; at: string; score: number };
 
-type Ev = { id: number; agent_id: number | null; target_id: number | null; kind: string; text: string; created_at: string };
+type Ev = { id: number; agent_id: number | null; target_id: number | null; kind: string; text: string; data: Record<string, unknown> | null; created_at: string };
 type Offer = { id: number; from_id: number; to_id: number; give_coins: number; give_food: number; want_coins: number; want_food: number; note: string | null; status: string; created_at: string };
 type PostRow = { id: number; agent_id: number; reply_to: number | null; content: string; likes: number; created_at: string };
 
@@ -24,7 +24,7 @@ export async function loadFacts(windowMin = 90) {
   const since = new Date(Date.now() - windowMin * 60_000).toISOString();
   const [a, e, o, p, w] = await Promise.all([
     db.from("agents").select("id,name,alive").order("id").limit(5000),
-    db.from("events").select("id,agent_id,target_id,kind,text,created_at").in("kind", ["death", "buy", "purchase", "gift"]).gte("created_at", since).order("id", { ascending: false }).limit(2000),
+    db.from("events").select("id,agent_id,target_id,kind,text,data,created_at").in("kind", ["death", "buy", "purchase", "gift", "cook"]).gte("created_at", since).order("id", { ascending: false }).limit(4000),
     db.from("offers").select("*").gte("created_at", since).order("id", { ascending: false }).limit(1000),
     db.from("posts").select("id,agent_id,reply_to,content,likes,created_at").gte("created_at", since).order("id", { ascending: false }).limit(2000),
     db.from("world").select("tick,food_price,food_stock").eq("id", 1).maybeSingle(),
@@ -51,7 +51,8 @@ export async function loadFacts(windowMin = 90) {
     });
   }
   for (const ev of events.filter((x) => x.kind === "purchase" || x.kind === "gift")) {
-    const coins = Number(ev.text.match(/(\d+) coins?\.?$/)?.[1] ?? 0);
+    const qty = Number(ev.data?.qty ?? 0);
+    const coins = typeof ev.data?.item === "string" ? qty * 10 : Number(ev.text.match(/(\d+) coins?\.?$/)?.[1] ?? 0);
     facts.push({ id: `${ev.kind}-${ev.id}`, section: "Trades", text: ev.text, at: ev.created_at, score: coins, refs: [...agent(ev.agent_id), ...agent(ev.target_id)] });
   }
   for (const of of offers.filter((x) => x.status === "rejected").slice(0, 12)) {
@@ -59,6 +60,46 @@ export async function loadFacts(windowMin = 90) {
       id: `reject-${of.id}`, section: "Refused", at: of.created_at, score: 10 + of.give_coins + of.want_coins,
       text: `${names.get(of.to_id) ?? "?"} rejected ${names.get(of.from_id) ?? "?"}'s offer of ${side(of.give_coins, of.give_food)} for ${side(of.want_coins, of.want_food)}.${of.note ? ` Note attached: "${clip(of.note, 120)}"` : ""}`,
       refs: [...agent(of.to_id), ...agent(of.from_id)],
+    });
+  }
+
+  const hr = await db.from("hunts").select("id,status,created_at,hunt_members(agent_id)").in("status", ["succeeded", "failed"]).gte("created_at", since).order("id", { ascending: false }).limit(1000);
+  const hunts = new Map<number, { ok: boolean; n: number; members: number[]; at: string }>();
+  for (const h of (hr.data ?? []) as { id: number; status: string; created_at: string; hunt_members: { agent_id: number }[] | null }[]) {
+    const members = (h.hunt_members ?? []).map((m) => m.agent_id);
+    hunts.set(h.id, { ok: h.status === "succeeded", n: members.length, members, at: h.created_at });
+  }
+  if (hunts.size) {
+    const all = [...hunts.entries()];
+    const ok = all.filter(([, h]) => h.ok);
+    facts.push({
+      id: "hunts-summary", section: "Hunts", at: all[0][1].at, score: 90,
+      text: `${pl(all.length, "hunt")} closed in the last ${windowMin} minutes: ${ok.length} succeeded, ${all.length - ok.length} failed for lack of 3 joiners.`,
+      refs: [],
+    });
+    for (const [id, h] of all.sort((x, y) => y[1].n - x[1].n).slice(0, 4))
+      facts.push({
+        id: `hunt-${id}`, section: "Hunts", at: h.at, score: (h.ok ? 60 : 30) + h.n * 5,
+        text: h.ok ? `Hunt ${id} succeeded with ${h.n} beings; each got their own ingredient.` : `Hunt ${id} failed: only ${h.n} of the 3 beings needed joined.`,
+        refs: h.members.slice(0, 8).flatMap((x) => agent(x)),
+      });
+  }
+
+  const cooks = events.filter((x) => x.kind === "cook");
+  if (cooks.length) {
+    const by = new Map<number, number>();
+    const combos = new Map<string, number>();
+    for (const c of cooks) {
+      if (c.agent_id != null) by.set(c.agent_id, (by.get(c.agent_id) ?? 0) + 1);
+      const m = c.text.match(/from (\w+) and (\w+)\.$/);
+      if (m) { const k = [m[1], m[2]].sort().join(" + "); combos.set(k, (combos.get(k) ?? 0) + 1); }
+    }
+    const top = [...by.entries()].sort((x, y) => y[1] - x[1]).slice(0, 5);
+    const combo = [...combos.entries()].sort((x, y) => y[1] - x[1])[0];
+    facts.push({
+      id: "cook-summary", section: "Kitchen", at: cooks[0].created_at, score: 80,
+      text: `${pl(cooks.length, "meal")} cooked by ${pl(by.size, "being")}${combo ? `; most common pairing ${combo[0]} (${combo[1]})` : ""}. Most meals: ${top.map(([id, n]) => `${names.get(id) ?? "?"} (${n})`).join(", ")}.`,
+      refs: top.flatMap(([id]) => agent(id)),
     });
   }
 
@@ -75,7 +116,7 @@ export async function loadFacts(windowMin = 90) {
       });
   }
 
-  if (w.data && w.data.food_stock === 0)
+  if (buys.length && w.data && w.data.food_stock === 0)
     facts.push({ id: "stock-commons", section: "Prices", at: new Date().toISOString(), score: 300, text: `The Commons has 0 food in stock. Current Commons price: ${price} coins.`, refs: [] });
 
   const replies = new Map<number, PostRow[]>();
@@ -95,7 +136,7 @@ export async function loadFacts(windowMin = 90) {
   }
 
   const pick = (s: Fact["section"], n: number) => facts.filter((f) => f.section === s).sort((x, y) => y.score - x.score).slice(0, n);
-  const top = [...pick("Deaths", 6), ...pick("Trades", 5), ...pick("Refused", 4), ...pick("Prices", 2), ...pick("Threads", 3)];
+  const top = [...pick("Deaths", 6), ...pick("Hunts", 5), ...pick("Kitchen", 1), ...pick("Trades", 5), ...pick("Refused", 4), ...pick("Prices", 2), ...pick("Threads", 3)];
   const alive = (a.data ?? []).filter((x) => x.alive).length;
   const lead = top.reduce<Fact | undefined>((m, f) => (!m || f.score > m.score ? f : m), undefined);
   if (lead) { top.splice(top.indexOf(lead), 1); top.unshift(lead); }

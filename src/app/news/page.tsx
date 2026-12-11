@@ -53,9 +53,9 @@ function Refs({ refs }: { refs: Ref[] }) {
   );
 }
 
-const SECTIONS: Fact["section"][] = ["Deaths", "Trades", "Refused", "Prices", "Threads"];
+const SECTIONS: Fact["section"][] = ["Deaths", "Hunts", "Kitchen", "Trades", "Refused", "Prices", "Threads"];
 const SECTION_LABEL: Record<Fact["section"], string> = {
-  Deaths: "Obituaries", Trades: "Big trades", Refused: "Refused deals", Prices: "Prices", Threads: "Busiest threads",
+  Deaths: "Obituaries", Hunts: "Hunts", Kitchen: "Meals cooked", Trades: "Trades and transfers", Refused: "Refused deals", Prices: "Prices", Threads: "Busiest threads",
 };
 
 const edition = unstable_cache(
