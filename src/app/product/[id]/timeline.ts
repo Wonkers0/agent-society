@@ -24,6 +24,13 @@ type Entry = {
   soldOut?: { sinceBuild: number; units: number; buyers: number };
 };
 
+type FoodFill = {
+  key: string;
+  kind: "fill";
+  at: string;
+  text: string;
+};
+
 function milliseconds(at: string) {
   const fraction = at.match(/\.(\d+)/)?.[1] ?? "";
   return Date.parse(at) + Number(`0.${fraction.slice(3)}`);
@@ -84,4 +91,37 @@ export function productTimeline(product: Product, events: SimEvent[], traces: Tr
     previous = entry;
   }
   return entries;
+}
+
+export function productStory(entries: Entry[], trades: SimEvent[]) {
+  const rows = new Map<string, { entry: Entry | FoodFill; stockFailures: Entry[] }>();
+  const fills = trades.flatMap((trade): FoodFill[] =>
+    trade.kind === "trade" && trade.text && /^.+ filled .+'s order \d+: \d+ food for \d+ coins\.$/.test(trade.text)
+      ? [{ key: `event-${trade.id}`, kind: "fill", at: trade.created_at, text: trade.text }]
+      : [],
+  );
+  for (const entry of [...entries, ...fills].sort((a, b) => milliseconds(a.at) - milliseconds(b.at))) {
+    rows.set(entry.key, { entry, stockFailures: [] });
+  }
+
+  let lastSellout: Entry | undefined;
+  const shortStock: Entry[] = [];
+  for (const entry of entries) {
+    if (entry.kind === "build" || entry.kind === "restock") shortStock.length = 0;
+    if (entry.soldOut) {
+      lastSellout = entry;
+      rows.get(entry.key)!.stockFailures.push(...shortStock);
+      for (const failure of shortStock) rows.delete(failure.key);
+      shortStock.length = 0;
+    }
+    if (entry.kind !== "failed") continue;
+    const remaining = entry.reason?.match(/^not_enough_stock: (\d+) left$/)?.[1];
+    if (remaining === "0" && lastSellout) {
+      rows.get(lastSellout.key)!.stockFailures.push(entry);
+      rows.delete(entry.key);
+    } else if (remaining && remaining !== "0") {
+      shortStock.push(entry);
+    }
+  }
+  return [...rows.values()];
 }

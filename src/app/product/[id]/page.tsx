@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import Shell, { Label } from "@/components/Shell";
 import type { Product, SimEvent } from "@/components/types";
-import { productTimeline, type Trace } from "./timeline";
+import { productStory, productTimeline, type Trace } from "./timeline";
 
 export const dynamic = "force-dynamic";
 
@@ -42,9 +42,19 @@ function failureReason(reason: string) {
     not_enough_stock: detail === "0 left" ? "Sold out" : "Not enough stock",
     not_enough_coins: "Not enough coins",
     cannot_buy_own_product: "Cannot buy your own product",
-    wake_over: "Wake ended",
+    wake_over: "Action limit reached",
   }[code];
-  return label ? [label, detail === "0 left" ? null : detail].filter(Boolean).join(" · ") : reason;
+  return label ? [label, detail === "0 left" ? null : detail].filter(Boolean).join(" · ") : reason.replaceAll("_", " ");
+}
+
+function EventTime({ at, sinceLast, recorded }: { at: string; sinceLast?: number; recorded?: boolean }) {
+  return (
+    <span className="flex gap-2 font-mono text-[11px] tabular-nums text-stone-600">
+      <time dateTime={at}>{new Date(at).toISOString().slice(11, 23)}</time>
+      {recorded && <span>recorded</span>}
+      {sinceLast != null && <span className="text-fuchsia-800">+{elapsed(sinceLast)}</span>}
+    </span>
+  );
 }
 
 export default async function ProductPage({ params }: { params: Promise<{ id: string }> }) {
@@ -70,7 +80,27 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
     db.from("products").select("id,name,sold").eq("stock", 0).neq("id", id).order("sold", { ascending: false }).order("id").limit(8),
   ]);
   const names = new Map((agents.data ?? []).map((agent) => [String(agent.id), agent.name]));
+  const agentName = (agentId: SimEvent["agent_id"]) => names.get(String(agentId)) ?? `Agent #${agentId}`;
   const entries = productTimeline(product, events, traces);
+  const participants = [...new Set([product.maker_id, ...entries.map((entry) => entry.agentId)].filter((id) => id != null))].join(",");
+  const trades = await allRows<SimEvent>((after) => db.from("events").select("id,agent_id,target_id,kind,text,mood,created_at")
+    .eq("kind", "trade").like("text", "% filled %'s order %: % food for % coins.")
+    .or(`agent_id.in.(${participants}),target_id.in.(${participants})`)
+    .gte("created_at", product.created_at).gt("id", after).order("id").limit(500).returns<SimEvent[]>());
+  const story = productStory(entries, trades);
+
+  function FailedBuy({ entry }: { entry: (typeof entries)[number] }) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+          <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${colors.failed}`}>{labels.failed}</span>
+          <span className="font-semibold text-stone-900">{agentName(entry.agentId)}</span>
+          <span className="text-stone-600">tried to buy {entry.qty} · {failureReason(entry.reason ?? "")}</span>
+        </div>
+        <EventTime at={entry.at} recorded />
+      </div>
+    );
+  }
 
   return (
     <Shell tab="town">
@@ -81,7 +111,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
           <h1 className="mt-2 text-3xl font-semibold tracking-tight text-stone-900 sm:text-4xl">{product.name}</h1>
           <p className="mt-2 text-sm text-stone-600">
             Made by <Link href={`/agent/${product.maker_id}`} className="font-semibold text-fuchsia-800 hover:underline">
-              {names.get(String(product.maker_id)) ?? `Agent #${product.maker_id}`}
+              {agentName(product.maker_id)}
             </Link>
             {` · ${product.kind} · ${product.price}¢ each`}
           </p>
@@ -98,33 +128,43 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
           <section aria-labelledby="story">
             <h2 id="story" className="text-xl font-semibold tracking-tight">The story</h2>
             <p className="mb-4 mt-1 text-xs text-stone-600">
-              Oldest first · UTC · Gaps are between market events. Failed buys are shown when their wake was recorded, not when the buy was attempted.
+              UTC · Gaps are between listing events. Food fills involved the maker, a buyer, or an agent who tried to buy.
+              Failed buys use the tool trace’s recorded time; stock failures are grouped with the related sellout when possible.
             </p>
-            {entries.length === 0 && <p className="text-sm text-stone-600">No history has been recorded for this product yet.</p>}
+            {story.length === 0 && <p className="text-sm text-stone-600">No history has been recorded for this product yet.</p>}
             <ol className="divide-y divide-stone-200 overflow-hidden rounded-xl border border-stone-200 bg-white">
-              {entries.map((entry) => (
+              {story.map(({ entry, stockFailures }) => entry.kind === "fill" ? (
+                <li key={entry.key} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                    <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-900">Food order fill</span>
+                    <span className="text-stone-700">{entry.text}</span>
+                  </div>
+                  <EventTime at={entry.at} />
+                </li>
+              ) : entry.kind === "failed" ? (
+                <li key={entry.key} className="px-4 py-3"><FailedBuy entry={entry} /></li>
+              ) : (
                 <li key={entry.key} className="px-4 py-3">
                   <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                       <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${colors[entry.kind]}`}>{labels[entry.kind]}</span>
-                      <span className="font-semibold text-stone-900">{entry.actor ?? names.get(String(entry.agentId)) ?? `Agent #${entry.agentId}`}</span>
+                      <span className="font-semibold text-stone-900">{entry.actor ?? agentName(entry.agentId)}</span>
                       <span className="text-stone-600">
-                        {entry.kind === "failed"
-                          ? `tried to buy ${entry.qty} · ${failureReason(entry.reason ?? "")}`
-                          : `${entry.qty} ${entry.qty === 1 ? "unit" : "units"} · ${entry.price}¢${entry.kind === "buy" ? " paid" : " each"}`}
+                        {entry.qty} {entry.qty === 1 ? "unit" : "units"} · {entry.price}¢{entry.kind === "buy" ? " paid" : " each"}
                       </span>
                     </div>
-                    <p className="flex gap-2 font-mono text-[11px] tabular-nums text-stone-600">
-                      <time dateTime={entry.at}>{new Date(entry.at).toISOString().slice(11, 23)}</time>
-                      {entry.kind === "failed" && <span>recorded</span>}
-                      {entry.sinceLast != null && <span className="text-fuchsia-800">+{elapsed(entry.sinceLast)}</span>}
-                    </p>
+                    <EventTime at={entry.at} sinceLast={entry.sinceLast} />
                   </div>
                   {entry.soldOut && (
                     <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-950">
                       <strong>Sold out</strong> · {entry.soldOut.buyers} {entry.soldOut.buyers === 1 ? "buyer" : "buyers"} bought {entry.soldOut.units} {entry.soldOut.units === 1 ? "unit" : "units"}
                       {entry.soldOut.sinceBuild >= 0 && ` in ${elapsed(entry.soldOut.sinceBuild)}`} after the latest build
                     </p>
+                  )}
+                  {stockFailures.length > 0 && (
+                    <ul aria-label="Related failed buys" className="mt-2 divide-y divide-rose-100 rounded-lg border border-rose-100 bg-rose-50/50 px-3">
+                      {stockFailures.map((failure) => <li key={failure.key} className="py-2"><FailedBuy entry={failure} /></li>)}
+                    </ul>
                   )}
                 </li>
               ))}
