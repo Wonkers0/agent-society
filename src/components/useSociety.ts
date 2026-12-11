@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import type { SocietyInitial } from "@/lib/society-server";
-import { AGENT_COLS, firstName, type Agent, type Dm, type Product, type Post, type SimEvent, type World } from "./types";
+import { AGENT_COLS, firstName, readableTrade, type Agent, type Dm, type Product, type Post, type SimEvent, type World } from "./types";
 
 export { AGENT_COLS } from "./types";
 
@@ -96,5 +96,9 @@ export function useSociety({ posts: postLimit = 80, initial }: { posts?: number;
   }, [postLimit]);
 
   const list = useMemo(() => Array.from(agents.values()), [agents]);
-  return { agents, list, posts, events, dms, products, world, loaded, death, flash };
+  const readableEvents = useMemo(
+    () => events.map((e) => ({ ...e, text: readableTrade(e.text) })),
+    [events],
+  );
+  return { agents, list, posts, events: readableEvents, dms, products, world, loaded, death, flash };
 }

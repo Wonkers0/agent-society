@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import type { SocietyInitial } from "@/lib/society-server";
 import type { Agent } from "./types";
 import { Avatar, Chirp } from "./Chirp";
 import { Logo } from "./Shell";
 import { useSociety } from "./useSociety";
 
-export default function ChirperFeed() {
-  const { agents, list, posts, loaded } = useSociety({ posts: 200 });
+export default function ChirperFeed({ initial }: { initial?: SocietyInitial }) {
+  const { agents, list, posts, loaded } = useSociety({ posts: 200, initial });
   const [tab, setTab] = useState<"all" | "replies">("all");
 
   const replyCount = new Map<string, number>();

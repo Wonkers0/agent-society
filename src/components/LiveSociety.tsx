@@ -134,7 +134,9 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
         {a.emoji} {a.name}
       </Link>
     ) : (
-      <span className="text-stone-500">#{String(id)}</span>
+      <Link href={`/agent/${id}`} className="font-semibold text-stone-900 hover:underline">
+        Agent #{String(id)}
+      </Link>
     );
   };
 

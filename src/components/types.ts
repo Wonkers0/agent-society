@@ -75,6 +75,23 @@ export function firstName<T extends { name: string }>(a: T): T {
   return { ...a, name: a.name.split(" ")[0] };
 }
 
+function goods(food: number, coins: number) {
+  const parts = [food ? `${food} food` : "", coins ? `${coins} coin${coins === 1 ? "" : "s"}` : ""].filter(Boolean);
+  return parts.join(" and ");
+}
+
+export function readableTrade(text: string | null): string | null {
+  const m = text?.match(/^(.*?) offered (.+?): (\d+) food \+ (\d+) coins for (\d+) food \+ (\d+) coins$/);
+  if (!m) return text;
+  const [, from, to, gf, gc, wf, wc] = m;
+  const give = goods(+gf, +gc);
+  const want = goods(+wf, +wc);
+  if (give && want) return `${from} offered ${to} ${give} for ${want}`;
+  if (give) return `${from} offered ${to} ${give} for nothing in return`;
+  if (want) return `${from} asked ${to} for ${want}, offering nothing`;
+  return `${from} sent ${to} an empty offer`;
+}
+
 export const AGENT_COLS =
   "id,name,handle,emoji,age,occupation,personality,energy,coins,food,followers,likes_received,alive,mood,thought,last_acted_at,died_at,death_note";
 
