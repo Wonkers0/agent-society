@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { firstName, selectAgents, type Agent, type Dm, type Post, type SimEvent } from "./types";
 import { energyColor, timeAgo } from "./mood";
@@ -22,6 +22,13 @@ export default function AgentProfile({ id }: { id: string }) {
   const [missing, setMissing] = useState(false);
   const [tab, setTab] = useState<Tab>("chirps");
   const [peer, setPeer] = useState<string | null>(null);
+  const threadRef = useRef<HTMLDivElement>(null);
+  const loaded = agent != null;
+
+  useEffect(() => {
+    const el = threadRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [peer, tab, dms.length, loaded]);
 
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tab");
@@ -183,8 +190,8 @@ export default function AgentProfile({ id }: { id: string }) {
 
         {tab === "dms" &&
           (convoList.length ? (
-            <div className="grid min-h-[360px] sm:min-h-[480px] sm:grid-cols-[200px_1fr]">
-              <div className="flex overflow-x-auto border-b border-stone-200 sm:block sm:overflow-x-visible sm:border-b-0 sm:border-r">
+            <div className="grid min-h-[360px] sm:h-[calc(100dvh-11rem)] sm:min-h-[420px] sm:grid-cols-[200px_1fr]">
+              <div className="flex overflow-x-auto border-b border-stone-200 sm:block sm:min-h-0 sm:overflow-y-auto sm:overflow-x-hidden sm:overscroll-contain sm:border-b-0 sm:border-r">
                 {convoList.map(([pid, msgs]) => {
                   const p = people.get(pid as unknown as Agent["id"]) ?? people.get(Number(pid) as Agent["id"]);
                   return (
@@ -202,7 +209,7 @@ export default function AgentProfile({ id }: { id: string }) {
                   );
                 })}
               </div>
-              <div className="flex flex-col gap-2 p-4">
+              <div ref={threadRef} className="flex flex-col gap-2 p-4 sm:min-h-0 sm:overflow-y-auto sm:overscroll-contain">
                 {thread.map((d, i) => {
                   const mine = String(d.from_id) === id;
                   const last = i === thread.length - 1;
