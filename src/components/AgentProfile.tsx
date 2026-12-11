@@ -8,6 +8,7 @@ import { energyColor, timeAgo } from "./mood";
 import { Bars, EVENT_ICON, stripName } from "./LiveSociety";
 import TraceTab from "./TraceTab";
 import { Avatar, Chirp } from "./Chirp";
+import { getDmConversations } from "./dm-conversations";
 import { pollVisible } from "./poll-visible";
 import { onPress, setUrlParam } from "./press";
 
@@ -104,13 +105,9 @@ export default function AgentProfile({ id }: { id: string }) {
     !dms.some((r) => r.from_id === d.to_id && r.to_id === d.from_id && r.created_at > d.created_at);
   const leftOnRead = sent.filter((d) => d.read && unanswered(d)).length;
 
-  const convos = new Map<string, Dm[]>();
-  for (const d of dms) {
-    const other = String(String(d.from_id) === id ? d.to_id : d.from_id);
-    convos.set(other, [...(convos.get(other) ?? []), d]);
-  }
+  const { convos, activePeer } = getDmConversations(dms, id, peer);
+  if (tab === "dms" && peer !== activePeer) setPeer(activePeer);
   const convoList = [...convos.entries()];
-  const activePeer = peer ?? convoList[0]?.[0] ?? null;
   const thread = activePeer ? [...(convos.get(activePeer) ?? [])].reverse() : [];
 
   const color = agent.alive ? energyColor(agent.energy) : "#a8a29e";
