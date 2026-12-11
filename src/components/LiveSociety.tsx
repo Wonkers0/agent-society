@@ -133,7 +133,7 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
         });
       });
   }, [missingParents]);
-  const repliedTo = (p: Post) => posts.find((q) => q.id === p.reply_to)?.agent_id ?? parentAuthor.get(p.reply_to as Post["id"]);
+  const repliedTo = (p: Post) => p.parent?.agent_id ?? posts.find((q) => q.id === p.reply_to)?.agent_id ?? parentAuthor.get(p.reply_to as Post["id"]);
   const social = new Map<string, number>();
   for (const p of posts) social.set(String(p.agent_id), (social.get(String(p.agent_id)) ?? 0) + 1);
   for (const d of dms) social.set(String(d.from_id), (social.get(String(d.from_id)) ?? 0) + 1);

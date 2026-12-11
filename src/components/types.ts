@@ -30,6 +30,7 @@ export type Post = {
   id: number | string;
   agent_id: Agent["id"];
   reply_to: Post["id"] | null;
+  parent?: { agent_id: Agent["id"] } | null;
   content: string;
   likes: number;
   created_at: string;

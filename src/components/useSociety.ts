@@ -54,7 +54,7 @@ export function useSociety({ posts: postLimit = 80, initial }: { posts?: number;
     let cancelled = false;
     (async () => {
       const [p, e, w, d] = await Promise.all([
-        sb.from("posts").select("*").order("created_at", { ascending: false }).limit(postLimit),
+        sb.from("posts").select("*,parent:reply_to(agent_id)").order("created_at", { ascending: false }).limit(postLimit),
         sb.from("events").select("*").order("created_at", { ascending: false }).limit(300),
         sb.from("world").select("*").eq("id", 1).maybeSingle(),
         sb.from("dms").select("*").order("created_at", { ascending: false }).limit(300),
@@ -62,7 +62,7 @@ export function useSociety({ posts: postLimit = 80, initial }: { posts?: number;
       if (cancelled) return;
       if (p.data) setPosts(p.data as Post[]);
       if (e.data) setEvents(e.data as SimEvent[]);
-      if (w.data) setWorld(w.data as World);
+      if (w.data) setWorld((cur) => newerWorld(cur, w.data as World));
       if (d.data) setDms(d.data as Dm[]);
       const pr = await sb.from("products").select("*").order("sold", { ascending: false }).limit(200);
       if (pr.data) setProducts(pr.data as Product[]);
@@ -89,7 +89,7 @@ export function useSociety({ posts: postLimit = 80, initial }: { posts?: number;
         if (row?.id) setProducts((l) => upsert(l, row, 200));
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "world" }, (msg) => {
-        if ((msg.new as World)?.id) setWorld(msg.new as World);
+        if ((msg.new as World)?.id) setWorld((cur) => newerWorld(cur, msg.new as World));
       })
       .subscribe();
 
@@ -107,4 +107,10 @@ export function useSociety({ posts: postLimit = 80, initial }: { posts?: number;
     [events],
   );
   return { agents, list, posts, events: readableEvents, dms, products, world, loaded, flash };
+}
+
+// Ignore stale world rows (cached snapshots, out-of-order events) so the tick never runs backwards within a run.
+function newerWorld(cur: World | null, next: World): World {
+  if (!cur || next.started_at !== cur.started_at || (next.tick ?? 0) >= (cur.tick ?? 0)) return next;
+  return cur;
 }

@@ -20,7 +20,7 @@ export async function loadSociety(postLimit = 80, signal?: AbortSignal): Promise
     });
     const [a, p, e, w, d, pr, t] = await Promise.all([
       selectAgents((cols) => sb.from("agents").select(cols).order("id").limit(5000)),
-      sb.from("posts").select("*").order("created_at", { ascending: false }).limit(postLimit),
+      sb.from("posts").select("*,parent:reply_to(agent_id)").order("created_at", { ascending: false }).limit(postLimit),
       sb.from("events").select("*").order("created_at", { ascending: false }).limit(300),
       sb.from("world").select("*").eq("id", 1).maybeSingle(),
       sb.from("dms").select("*").order("created_at", { ascending: false }).limit(300),
