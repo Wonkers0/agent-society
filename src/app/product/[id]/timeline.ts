@@ -36,7 +36,7 @@ function milliseconds(at: string) {
   return Date.parse(at) + Number(`0.${fraction.slice(3)}`);
 }
 
-export function productTimeline(product: Product, events: SimEvent[], traces: Trace[]) {
+export function productTimeline(product: Pick<Product, "id" | "maker_id" | "name">, events: SimEvent[], traces: Trace[]) {
   const name = product.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const build = new RegExp(`^(.+?) built (\\d+) × "${name}" \\(.+\\) to sell at (\\d+) coins\\.$`);
   const buy = new RegExp(`^(.+?) bought (\\d+) × "${name}" from .+ for (\\d+) coins\\.$`);

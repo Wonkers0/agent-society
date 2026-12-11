@@ -1,4 +1,4 @@
-import { supabaseBrowser } from "@/lib/supabase-browser";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { aggregate, huntInteractions, type Graph, type Hunt, type Interaction } from "./graph";
 
 export const interactionLimit = 500;
@@ -6,8 +6,7 @@ export const huntLimit = 100;
 const ingredients = ["grain", "fish", "fruit"];
 type Reply = { agent_id: number; parent: { agent_id: number } | null };
 
-export async function loadNetwork(signal: AbortSignal): Promise<Graph> {
-  const db = supabaseBrowser();
+export async function loadNetwork(db: SupabaseClient, signal: AbortSignal): Promise<Graph> {
   const recentEvents = (kind: "trade" | "gift" | "purchase") =>
     db.from("events").select("agent_id,target_id").eq("kind", kind)
       .not("agent_id", "is", null).not("target_id", "is", null).order("id", { ascending: false })

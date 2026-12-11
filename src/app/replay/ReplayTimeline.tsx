@@ -75,8 +75,8 @@ function useEnergyHistory(replay: Replay) {
   return loadedUntil;
 }
 
-function useFrameEvents(replay: Replay, frame: number) {
-  const cache = useRef(new Map<number, ReplayEvent[]>());
+function useFrameEvents(replay: Replay, frame: number, initialEvents: ReplayEvent[] | null) {
+  const cache = useRef(new Map<number, ReplayEvent[]>(initialEvents ? [[0, initialEvents]] : []));
   const [, setVersion] = useState(0);
   useEffect(() => {
     if (cache.current.has(frame)) return;
@@ -100,12 +100,12 @@ function useFrameEvents(replay: Replay, frame: number) {
   return cache.current.get(frame) ?? null;
 }
 
-export default function ReplayTimeline({ replay }: { replay: Replay }) {
+export default function ReplayTimeline({ replay, initialEvents }: { replay: Replay; initialEvents: ReplayEvent[] | null }) {
   const last = Math.ceil((replay.end - replay.start) / FRAME_MS);
   const [frame, setFrame] = useState(0);
   const [playing, setPlaying] = useState(false);
   const loadedUntil = useEnergyHistory(replay);
-  const events = useFrameEvents(replay, frame);
+  const events = useFrameEvents(replay, frame, initialEvents);
   const current = useMemo(() => getFrame(replay, frame, loadedUntil), [replay, frame, loadedUntil]);
   const offset = elapsed(current.at - replay.start);
   const isPlaying = playing && frame < last;

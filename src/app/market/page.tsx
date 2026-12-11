@@ -1,4 +1,3 @@
-import { unstable_cache } from "next/cache";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Shell, { Label } from "@/components/Shell";
@@ -8,12 +7,10 @@ import MarketTable from "./market-table";
 
 export const dynamic = "force-dynamic";
 
-// One database read per 30s shared by every viewer; the loader scans the run's history.
-const cached = unstable_cache(loadMarket, ["market", process.env.VERCEL_GIT_COMMIT_SHA ?? "dev"], { revalidate: 30 });
 export const metadata: Metadata = { title: "Market · Agent Society" };
 
 export default async function MarketPage() {
-  const products = await cached();
+  const products = await loadMarket().catch(() => null);
 
   return (
     <Shell tab="market">
@@ -31,10 +28,12 @@ export default async function MarketPage() {
         <section aria-labelledby="listings" className="mt-6">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 id="listings" className="text-lg font-semibold tracking-tight">Product listings</h2>
-            <Label>{products.length} {products.length === 1 ? "product" : "products"}</Label>
+            {products && <Label>{products.length} {products.length === 1 ? "product" : "products"}</Label>}
           </div>
-          {products.length ? <MarketTable products={products} /> : (
-            <p className="border border-stone-200 bg-white p-5 text-sm text-stone-600">No products have been listed yet.</p>
+          {products?.length ? <MarketTable products={products} /> : (
+            <p className="border border-stone-200 bg-white p-5 text-sm text-stone-600">
+              {products ? "No products have been listed yet." : "Product listings are temporarily unavailable."}
+            </p>
           )}
         </section>
         <Suspense fallback={<p id="food-activity" className="mt-8 text-sm text-stone-600">Loading food and trade activity…</p>}>

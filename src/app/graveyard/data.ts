@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
+import { unstable_cache } from "next/cache";
 
-export type DeathRecord = {
+type DeathRecord = {
   id: number;
   name: string;
   emoji: string;
@@ -15,25 +16,29 @@ export type DeathRecord = {
 };
 
 const PAGE_SIZE = 100;
+const version = process.env.VERCEL_GIT_COMMIT_SHA ?? "dev";
+type Death = Pick<DeathRecord, "id" | "created_at" | "died_at">;
+export type DeathCardRecord = Omit<DeathRecord, "traces"> & { history: ReturnType<typeof recentHistory> };
 
-export async function loadGraveyard() {
-  const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+function graveyardDb() {
+  const signal = AbortSignal.timeout(5000);
+  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
     auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: (input, init) => fetch(input, { ...init, signal }) },
   });
+}
 
+export const loadGraveyard = unstable_cache(async () => {
+  const db = graveyardDb();
   async function loadDeaths() {
-    const records: DeathRecord[] = [];
+    const records: Death[] = [];
     for (let after = 0; ;) {
       const { data, error } = await db.from("agents")
-        .select("id,name,emoji,created_at,died_at,death_note,energy,traces(steps),posts(id,content,created_at,reply_to)")
+        .select("id,created_at,died_at")
         .eq("alive", false)
         .gt("id", after)
         .order("id")
-        .limit(PAGE_SIZE)
-        .order("id", { referencedTable: "traces", ascending: false })
-        .limit(8, { referencedTable: "traces" })
-        .order("id", { referencedTable: "posts", ascending: false })
-        .limit(3, { referencedTable: "posts" });
+        .limit(PAGE_SIZE);
       if (error) throw error;
       records.push(...data);
       if (data.length < PAGE_SIZE) break;
@@ -50,10 +55,30 @@ export async function loadGraveyard() {
   if (world.error) throw world.error;
   if (alive.error) throw alive.error;
 
-  return { records, alive: alive.count ?? 0, startedAt: world.data?.started_at };
-}
+  return { records, alive: alive.count ?? 0, startedAt: world.data?.started_at ?? null };
+}, ["graveyard-summary", version], { revalidate: 30 });
 
-export function summarizeLife(records: DeathRecord[], startedAt?: string) {
+export const loadDeathCards = unstable_cache(async (ids: number[]): Promise<DeathCardRecord[]> => {
+  if (!ids.length) return [];
+  const { data, error } = await graveyardDb().from("agents")
+    .select("id,name,emoji,created_at,died_at,death_note,energy,traces(steps),posts(id,content,created_at,reply_to)")
+    .in("id", ids)
+    .order("id", { referencedTable: "traces", ascending: false })
+    .limit(8, { referencedTable: "traces" })
+    .order("id", { referencedTable: "posts", ascending: false })
+    .limit(3, { referencedTable: "posts" })
+    .returns<DeathRecord[]>();
+  if (error) throw error;
+  const byId = new Map(data.map((record) => [record.id, record]));
+  return ids.flatMap((id) => {
+    const record = byId.get(id);
+    if (!record) return [];
+    const { traces, ...card } = record;
+    return { ...card, history: recentHistory(traces) };
+  });
+}, ["graveyard-records", version], { revalidate: 30 });
+
+export function summarizeLife(records: Death[], startedAt: string | null) {
   const lifespans = records.flatMap((record) => {
     if (!record.died_at || !startedAt) return [];
     const start = Math.max(Date.parse(startedAt), Date.parse(record.created_at));
@@ -69,8 +94,8 @@ export function summarizeLife(records: DeathRecord[], startedAt?: string) {
   };
 }
 
-export function recentHistory(record: DeathRecord) {
-  const steps = record.traces.flatMap((trace) => [...(trace.steps ?? [])].reverse());
+function recentHistory(traces: DeathRecord["traces"]) {
+  const steps = traces.flatMap((trace) => [...(trace.steps ?? [])].reverse());
   const actions = steps.flatMap(({ tool, result }) => {
     if (!tool || tool.startsWith("read_") || tool === "think" || tool === "set_mood") return [];
     const outcome = result && typeof result === "object" ? result : null;

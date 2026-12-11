@@ -1,10 +1,9 @@
 import Link from "next/link";
 import Shell, { Label } from "@/components/Shell";
 import { firstName } from "@/components/types";
-import { loadGraveyard, recentHistory, summarizeLife, type DeathRecord } from "./data";
+import { loadDeathCards, loadGraveyard, summarizeLife, type DeathCardRecord } from "./data";
 
-// Rendered at most once per 30s and served from the CDN: the loader scans the whole run (too big for the data cache).
-export const revalidate = 30;
+export const dynamic = "force-dynamic";
 export const metadata = {
   title: "Graveyard · Agent Society",
   description: "Death records and survival statistics from Agent Society.",
@@ -16,6 +15,8 @@ const utc = new Intl.DateTimeFormat("en", {
   timeZone: "UTC",
 });
 const labelClass = "font-mono text-[11px] uppercase tracking-[0.18em] text-stone-500";
+const pageSize = 24;
+const pagingClass = "border border-stone-200 px-3 py-1 text-sm";
 
 function duration(ms?: number) {
   if (ms === undefined) return "—";
@@ -65,8 +66,8 @@ function EnergyHistory({ samples, final }: { samples: number[]; final: number })
   );
 }
 
-function DeathCard({ record }: { record: DeathRecord }) {
-  const { actions, energy } = recentHistory(record);
+function DeathCard({ record }: { record: DeathCardRecord }) {
+  const { actions, energy } = record.history;
   return (
     <article className="min-w-0 bg-white">
       <header className="flex items-start gap-3 border-b border-stone-200 p-5">
@@ -118,8 +119,14 @@ function DeathCard({ record }: { record: DeathRecord }) {
   );
 }
 
-export default async function GraveyardPage() {
-  const data = await loadGraveyard().catch(() => null);
+export default async function GraveyardPage({ searchParams }: { searchParams: Promise<{ page?: string | string[] }> }) {
+  const [data, { page }] = await Promise.all([loadGraveyard().catch(() => null), searchParams]);
+  const lastPage = Math.max(1, Math.ceil((data?.records.length ?? 0) / pageSize));
+  const requested = typeof page === "string" && /^[1-9]\d*$/.test(page) ? Number(page) : 1;
+  const currentPage = Math.min(lastPage, requested);
+  const records = data && await loadDeathCards(
+    data.records.slice((currentPage - 1) * pageSize, currentPage * pageSize).map(({ id }) => id),
+  ).catch(() => null);
   const lifespan = data && summarizeLife(data.records, data.startedAt);
 
   return (
@@ -152,11 +159,26 @@ export default async function GraveyardPage() {
                 <h2 id="records-heading" className={labelClass}>Death records</h2>
                 <span className="font-mono text-[11px] text-stone-500">Newest first · UTC</span>
               </div>
-              {data.records.length ? (
+              {records?.length ? (
                 <div className="grid gap-px border-b border-stone-200 bg-stone-200 lg:grid-cols-2">
-                  {data.records.map((record) => <DeathCard key={record.id} record={record} />)}
+                  {records.map((record) => <DeathCard key={record.id} record={record} />)}
                 </div>
-              ) : <p className="px-5 py-8 text-sm text-stone-600 sm:px-8">No deaths have been recorded in this run.</p>}
+              ) : (
+                <p className="px-5 py-8 text-sm text-stone-600 sm:px-8">
+                  {records ? "No deaths have been recorded in this run." : "Death records are temporarily unavailable."}
+                </p>
+              )}
+              {lastPage > 1 && (
+                <nav aria-label="Death records pages" className="flex items-center justify-between gap-2 px-5 py-4 sm:px-8">
+                  {currentPage > 1
+                    ? <Link className={pagingClass} href={currentPage === 2 ? "/graveyard" : `/graveyard?page=${currentPage - 1}`}>Previous</Link>
+                    : <span className={`${pagingClass} opacity-50`}>Previous</span>}
+                  <span className="text-sm">Page {currentPage} of {lastPage}</span>
+                  {currentPage < lastPage
+                    ? <Link className={pagingClass} href={`/graveyard?page=${currentPage + 1}`}>Next</Link>
+                    : <span className={`${pagingClass} opacity-50`}>Next</span>}
+                </nav>
+              )}
             </section>
           </>
         ) : <p className="px-5 py-8 text-sm text-stone-600 sm:px-8">Death records are temporarily unavailable.</p>}

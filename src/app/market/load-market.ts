@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { unstable_cache } from "next/cache";
 import { firstName, type Agent, type Product, type SimEvent } from "@/components/types";
 import { productTimeline, type Trace } from "../product/[id]/timeline";
 
@@ -12,11 +13,30 @@ export type MarketRow = {
   price: number;
   stock: number;
   maker: Participant;
+  buyerCount: number;
+};
+
+export type MarketHistory = {
   buyers: Participant[];
   failures: Participant[];
   failedBuys: number;
   history: { at: string; price: number }[];
 };
+
+type CatalogProduct = Pick<Product, "id" | "name" | "kind" | "quality" | "price" | "stock" | "maker_id"> & {
+  maker: { name: string } | null;
+  buyers: { count: number }[];
+};
+
+const version = process.env.VERCEL_GIT_COMMIT_SHA ?? "dev";
+
+function marketDb(timeout: number) {
+  const signal = AbortSignal.timeout(timeout);
+  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: (input, init) => fetch(input, { ...init, signal }) },
+  });
+}
 
 type PageResult<T> = { data: T[] | null; error: { message: string } | null };
 
@@ -46,16 +66,27 @@ function group<T>(items: T[], key: (item: T) => string) {
   return groups;
 }
 
-export async function loadMarket(): Promise<MarketRow[]> {
-  const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  const products = await allRows<Product>((after) =>
-    db.from("products").select("*").gt("id", after).order("id").limit(500).returns<Product[]>(),
+const loadProducts = unstable_cache(async () => {
+  const db = marketDb(5000);
+  return allRows<CatalogProduct>((after) =>
+    db.from("products")
+      .select("id,name,kind,quality,price,stock,maker_id,maker:agents!products_maker_id_fkey(name),buyers:holdings!holdings_product_id_fkey(count)")
+      .gt("id", after).order("id").limit(500).returns<CatalogProduct[]>(),
   );
-  if (!products.length) return [];
+}, ["market-catalog", version], { revalidate: 30 });
 
-  const [events, traces, agents] = await Promise.all([
+export async function loadMarket(): Promise<MarketRow[]> {
+  return (await loadProducts()).map(({ id, name, kind, quality, price, stock, maker_id, maker, buyers }) => ({
+    id: String(id), name, kind, quality, price, stock,
+    maker: { id: String(maker_id), name: maker ? firstName(maker).name : `Agent #${maker_id}`, count: 0 },
+    buyerCount: buyers[0]?.count ?? 0,
+  }));
+}
+
+async function loadHistory(): Promise<Record<string, MarketHistory>> {
+  const db = marketDb(12_000);
+  const [products, events, traces, agents] = await Promise.all([
+    loadProducts(),
     allRows<SimEvent>((after) => db.from("events").select("id,agent_id,target_id,kind,text,created_at")
       .in("kind", ["build", "purchase"]).gt("id", after).order("id").limit(500).returns<SimEvent[]>()),
     allRows<Trace>((after) => db.from("traces").select("id,agent_id,created_at,steps")
@@ -84,13 +115,13 @@ export async function loadMarket(): Promise<MarketRow[]> {
   const participants = (counts: Map<string, number>) => [...counts].map(([id, count]) => participant(id, count))
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 
-  return products.map((product) => {
+  return Object.fromEntries(products.map((product) => {
     const id = String(product.id);
     const makerId = String(product.maker_id);
     const entries = productTimeline(product, eventsByMaker.get(makerId) ?? [], tracesByProduct.get(id) ?? []);
     const buyerCounts = new Map<string, number>();
     const failureCounts = new Map<string, number>();
-    const history: MarketRow["history"] = [];
+    const history: MarketHistory["history"] = [];
     let failedBuys = 0;
     for (const entry of entries) {
       if ((entry.kind === "build" || entry.kind === "restock") && entry.price != null) {
@@ -104,10 +135,11 @@ export async function loadMarket(): Promise<MarketRow[]> {
         failedBuys++;
       }
     }
-    return {
-      id, name: product.name, kind: product.kind, quality: product.quality, price: product.price, stock: product.stock,
-      maker: participant(makerId, 0), buyers: participants(buyerCounts), failures: participants(failureCounts),
+    return [id, {
+      buyers: participants(buyerCounts), failures: participants(failureCounts),
       failedBuys, history,
-    };
-  });
+    }];
+  }));
 }
+
+export const loadMarketHistory = unstable_cache(loadHistory, ["market-history", version], { revalidate: 30 });

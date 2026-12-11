@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { supabaseBrowser } from "@/lib/supabase-browser";
 import { interactionTypes, layout, width, type Graph, type Kind } from "./graph";
 import { huntLimit, interactionLimit, loadNetwork } from "./load";
 
@@ -9,10 +10,10 @@ const kinds = Object.keys(interactionTypes) as Kind[];
 const number = new Intl.NumberFormat("en-US");
 const refreshMs = 10_000;
 
-export default function NetworkGraph() {
-  const [snapshot, setSnapshot] = useState<{ graph: Graph; map: ReturnType<typeof layout> } | null>(null);
+export default function NetworkGraph({ initial }: { initial: Graph | null }) {
+  const [snapshot, setSnapshot] = useState(() => initial ? { graph: initial, map: layout(initial) } : null);
   const { graph, map } = snapshot ?? {};
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState(!initial);
   const [filter, setFilter] = useState<Kind | "all">("all");
   const [hovered, setHovered] = useState<number | null>(null);
   const [focused, setFocused] = useState<number | null>(null);
@@ -26,7 +27,7 @@ export default function NetworkGraph() {
       controller = new AbortController();
       const deadline = setTimeout(() => controller?.abort(), 8_000);
       try {
-        const next = await loadNetwork(controller.signal);
+        const next = await loadNetwork(supabaseBrowser(), controller.signal);
         if (cancelled) return;
         setSnapshot((current) => JSON.stringify(current?.graph) === JSON.stringify(next)
           ? current
@@ -39,13 +40,14 @@ export default function NetworkGraph() {
         if (!cancelled) timer = setTimeout(refresh, refreshMs);
       }
     }
-    void refresh();
+    if (initial) timer = setTimeout(refresh, refreshMs);
+    else void refresh();
     return () => {
       cancelled = true;
       clearTimeout(timer);
       controller?.abort();
     };
-  }, []);
+  }, [initial]);
 
   const counts = useMemo(() => {
     const totals = Object.fromEntries(kinds.map((kind) => [kind, 0])) as Record<Kind, number>;
@@ -110,7 +112,7 @@ export default function NetworkGraph() {
                         strokeWidth={1 + Math.min(7, Math.log2(count))}
                         opacity={highlighted === null ? edgeOpacity : highlighted === from || highlighted === to ? 0.9 : 0.08}
                       >
-                        <title>{a.name} ↔ {b.name} · {count} · {interactionTypes[kind].label}</title>
+                        <title>{`${a.name} ↔ ${b.name} · ${count} · ${interactionTypes[kind].label}`}</title>
                       </path>
                     );
                   })}
