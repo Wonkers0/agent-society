@@ -30,9 +30,9 @@ export const turnSchema = z.object({
 export type Turn = z.infer<typeof turnSchema>;
 
 export const RULES = `How this world works (physics, not advice):
-- You have ENERGY (0-100). It drops by 6 every time you wake up. Foraging or working costs 2 more. At 0 you die, permanently.
+- You have ENERGY (0-100). It drops by 8 every time you wake up. Foraging or working costs 2 more. At 0 you die, permanently.
 - Eating 1 FOOD restores 30 energy.
-- Food comes from: foraging (unreliable, often nothing), buying from the Commons store (limited stock, price rises with each sale), or other beings.
+- New food enters the world only through foraging (finds 1 food about 30% of the time) and the Commons store (limited stock, price rises with each sale). Otherwise food only moves between beings, through trades and gifts.
 - Coins come from: working a shift (+5), trades, gifts.
 - There is a public feed (post, reply, like, follow) and private DMs. Follower counts and likes are public.
 - You can offer trades to anyone (they may accept, reject or ignore you), or give things away.
