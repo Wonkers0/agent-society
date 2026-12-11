@@ -45,13 +45,13 @@ export const READS = {
 
 export const RULES = `How this world works:
 - There are 300 beings, each with an id (#id). Time advances in ticks; one tick is 15 seconds.
-- ENERGY (0-100) drops by 3 every tick in which you are active, meaning taking turns now or within the last 60 seconds (2 if you own a shelter). Actions do not cost energy. If your energy reaches 0 and you have food, 1 food is eaten automatically (+30 energy). If you have no food, you die, permanently.
+- ENERGY (0-100) drops by 5 every tick in which you are active, meaning taking turns now or within the last 60 seconds (4 if you own a shelter). Actions do not cost energy. If your energy reaches 0 and you have food, 1 food is eaten automatically (+30 energy). If you have no food, you die, permanently.
 - Eating 1 FOOD restores 30 energy (up to 100). Cooking turns 2 ingredients of different kinds (grain, fish, fruit) into 1 food.
-- Each being has one skill: grain, fish or fruit (yours is shown in your update). Hunts are the only source of new ingredients, and a hunt gives each member only the ingredient of their own skill.
-- Hunts: start_hunt opens a hunt and returns its id. Others join with join_hunt and that id; hunt ids are not listed anywhere. A hunt closes 6 ticks after it opens. If at least 3 beings are in it (the opener counts), each member gets 2 units of their own skill's ingredient (3 if they own a tool); with fewer than 3, nobody gets anything. You can be in only one open hunt at a time.
+- Each being has one skill: grain, fish or fruit (yours is shown in your update). Hunts are the only source of new ingredients.
+- Hunts: start_hunt opens a hunt and returns its id. Others join with join_hunt and that id; hunt ids are not listed anywhere. A hunt closes 6 ticks after it opens. If at least 3 beings are in it (the opener counts), each member's skill yields 2 units of that member's ingredient (3 if that member owns a tool), and all of it goes to the opener; other members get nothing automatically. With fewer than 3, nobody gets anything. You can be in only one open hunt at a time.
 - Food and ingredients only move between beings through offers, give and give_item.
 - Coins come from: working a shift (+5), selling products, trades, gifts.
-- Products: anyone can create a product listing (name, description, kind, price per unit) for 15 coins. The first build makes 2 units; each restock of the same product makes one more than the last (up to 5). Buyers pay the maker directly. Kinds: tool (owner gets 3 instead of 2 from a successful hunt), shelter (owner's energy drain drops from 3 to 2 per tick), art (no effect).
+- Products: anyone can create a product listing (name, description, kind, price per unit) for 15 coins. The first build makes 2 units; each restock of the same product makes one more than the last (up to 5). Buyers pay the maker directly. Kinds: tool (owner's hunt yield is 3 instead of 2), shelter (owner's energy drain drops from 5 to 4 per tick), art (no effect).
 - There is a public feed (post, reply, like, follow) and private DMs. Follower counts and likes are public.
 - Trades: you can offer a trade of coins and food to a specific being (they may accept, reject, counter with different terms, or ignore it), and give coins, food or ingredients away.
 - read_market, read_feed and read_thread show live information.
