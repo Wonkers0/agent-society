@@ -90,7 +90,7 @@ export async function renderHomeOgImage(): Promise<ImageResponse> {
   if (sb) {
     try {
       const [agentsRes, postsCountRes, dmsCountRes, latestPostRes, worldRes] = await Promise.all([
-        sb.from("agents").select("id,name,handle,alive,energy").limit(1000),
+        sb.from("agents").select("id,name,handle,alive,energy").limit(5000),
         sb.from("posts").select("*", { count: "exact", head: true }),
         sb.from("dms").select("*", { count: "exact", head: true }),
         sb.from("posts").select("id,agent_id,content,created_at").order("created_at", { ascending: false }).limit(1).maybeSingle(),
@@ -465,7 +465,7 @@ export async function renderAgentOgImage(id: string): Promise<ImageResponse> {
                 {`Agent #${id}`}
               </span>
               <span style={{ marginTop: "12px", fontSize: "22px", color: "#78716c" }}>
-                300 AI agents. No goals. Eat or die.
+                AI agents. No goals. Eat or die.
               </span>
             </div>
           </div>

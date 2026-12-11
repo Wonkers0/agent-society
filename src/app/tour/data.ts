@@ -36,7 +36,7 @@ export async function loadTour(): Promise<TourData | null> {
     global: { fetch: (input, init) => fetch(input, { ...init, cache: "no-store" }) },
   });
   const [agents, posts, trace, products, world] = await Promise.all([
-    db.from("agents").select("id,name,emoji,energy,alive,died_at,death_note").order("id").limit(1000),
+    db.from("agents").select("id,name,emoji,energy,alive,died_at,death_note").order("id").limit(5000),
     db.from("posts").select(POST_COLUMNS).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(300),
     db.from("traces").select("id,agent_id,model,steps,error,created_at").order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle(),
     db.from("products").select("id,maker_id,name,description,kind,price,stock,sold").order("sold", { ascending: false }).order("id", { ascending: false }).limit(12),

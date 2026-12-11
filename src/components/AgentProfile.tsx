@@ -35,7 +35,7 @@ export default function AgentProfile({ id }: { id: string }) {
         sb.from("posts").select("*").eq("agent_id", id).order("created_at", { ascending: false }).limit(80),
         sb.from("dms").select("*").or(`from_id.eq.${id},to_id.eq.${id}`).order("created_at", { ascending: false }).limit(200),
         sb.from("events").select("*").or(`agent_id.eq.${id},target_id.eq.${id}`).order("created_at", { ascending: false }).limit(200),
-        sb.from("agents").select("id,name,emoji,handle,alive,mood,energy").limit(1000),
+        sb.from("agents").select("id,name,emoji,handle,alive,mood,energy").limit(5000),
       ]);
       if (!a.data) setMissing(true);
       setAgent(a.data ? firstName(a.data as Agent) : null);

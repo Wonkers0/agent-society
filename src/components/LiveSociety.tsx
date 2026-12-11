@@ -54,6 +54,7 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
   const dead = list.length - alive.length;
   const coins = alive.reduce((s, a) => s + (a.coins ?? 0), 0);
   const starving = alive.filter(isStarving).length;
+  const dense = list.length > 500;
 
   const thoughts = events.filter((e) => e.kind === "thought" && e.text);
   const deaths = events.filter((e) => e.kind === "death");
@@ -236,8 +237,8 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
             </div>
           </div>
           <div
-            className="grid gap-[3px] sm:gap-[4px]"
-            style={{ gridTemplateColumns: "repeat(auto-fill, minmax(18px, 1fr))" }}
+            className={`grid ${dense ? "gap-[2px]" : "gap-[3px] sm:gap-[4px]"}`}
+            style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${dense ? 11 : 18}px, 1fr))` }}
             onMouseLeave={() => setHoverId(null)}
           >
             {(list.length ? list : Array.from({ length: 300 }, () => null)).map((a, i) =>
@@ -248,7 +249,7 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
                   onMouseEnter={() => setHoverId(a.id)}
                   onPointerEnter={() => setHoverId(a.id)}
                   onFocus={() => setHoverId(a.id)}
-                  className={`flex aspect-square items-center justify-center rounded-full text-[10px] transition-all duration-500 hover:scale-150 ${
+                  className={`flex aspect-square items-center justify-center rounded-full ${dense ? "text-[7px]" : "text-[10px]"} transition-[background-color,transform] duration-500 hover:scale-150 ${
                     isStarving(a) ? "starving " : ""
                   }${Date.now() - (flash.current.get(a.id) ?? 0) < 1500 ? "ring-2 ring-stone-900" : ""}`}
                   style={

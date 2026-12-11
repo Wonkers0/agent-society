@@ -94,7 +94,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
     allRows<Trace>((after) => db.from("traces").select("id,agent_id,created_at,steps")
       .contains("steps", JSON.stringify([{ tool: "buy", args: { product_id: Number(id) }, result: { ok: false } }]))
       .gte("created_at", product.created_at).gt("id", after).order("id").limit(500).returns<Trace[]>()),
-    db.from("agents").select("id,name").limit(1000),
+    db.from("agents").select("id,name").limit(5000),
     db.from("products").select("id,name,sold").eq("stock", 0).neq("id", id).order("sold", { ascending: false }).order("id").limit(8),
   ]);
   if (!events || !traces) return <TimelineUnavailable />;

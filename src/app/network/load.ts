@@ -8,7 +8,7 @@ type Reply = { agent_id: number; parent: { agent_id: number } | null };
 export async function loadNetwork(signal: AbortSignal): Promise<Graph> {
   const db = supabaseBrowser();
   const [agents, dms, replies, ...events] = await Promise.all([
-    db.from("agents").select("id,name").order("id").limit(1000).abortSignal(signal),
+    db.from("agents").select("id,name").order("id").limit(5000).abortSignal(signal),
     db.from("dms").select("from_id,to_id").order("id", { ascending: false }).limit(interactionLimit).abortSignal(signal),
     db.from("posts").select("agent_id,parent:reply_to(agent_id)")
       .not("reply_to", "is", null).order("id", { ascending: false }).limit(interactionLimit)

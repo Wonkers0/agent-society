@@ -17,7 +17,11 @@ export function upsert<T extends { id: unknown }>(list: T[], row: T, max: number
   return [row, ...list].slice(0, max);
 }
 
-export function useSociety({ posts: postLimit = 80, initial }: { posts?: number; initial?: SocietyInitial } = {}) {
+export function useSociety({
+  posts: postLimit = 80,
+  initial,
+  liveAgents = true,
+}: { posts?: number; initial?: SocietyInitial; liveAgents?: boolean } = {}) {
   const [agents, setAgents] = useState<Map<Agent["id"], Agent>>(() => new Map((initial?.agents ?? []).map((x) => [x.id, x])));
   const [posts, setPosts] = useState<Post[]>(initial?.posts ?? []);
   const [events, setEvents] = useState<SimEvent[]>(initial?.events ?? []);
@@ -28,13 +32,14 @@ export function useSociety({ posts: postLimit = 80, initial }: { posts?: number;
   const [death, setDeath] = useState<{ ev: SimEvent; at: number } | null>(null);
   const [, setTick] = useState(0);
   const flash = useRef<Map<Agent["id"], number>>(new Map());
+  const pending = useRef<Map<Agent["id"], Agent>>(new Map());
 
   useEffect(() => {
     const sb = supabaseBrowser();
     let cancelled = false;
     (async () => {
       const [a, p, e, w, d] = await Promise.all([
-        sb.from("agents").select(AGENT_COLS).order("id").limit(1000),
+        sb.from("agents").select(AGENT_COLS).order("id").limit(5000),
         sb.from("posts").select("*").order("created_at", { ascending: false }).limit(postLimit),
         sb.from("events").select("*").order("created_at", { ascending: false }).limit(300),
         sb.from("world").select("*").eq("id", 1).maybeSingle(),
@@ -51,19 +56,16 @@ export function useSociety({ posts: postLimit = 80, initial }: { posts?: number;
       setLoaded(true);
     })();
 
-    const ch = sb
-      .channel(`society-${Math.random()}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "agents" }, (msg) => {
+    const ch = sb.channel(`society-${Math.random()}`);
+    if (liveAgents)
+      ch.on("postgres_changes", { event: "*", schema: "public", table: "agents" }, (msg) => {
         const row = msg.new as Agent;
         if (row?.name) row.name = row.name.split(" ")[0];
         if (!row?.id) return;
         flash.current.set(row.id, Date.now());
-        setAgents((m) => {
-          const next = new Map(m);
-          next.set(row.id, { ...(m.get(row.id) ?? {}), ...row });
-          return next;
-        });
-      })
+        pending.current.set(row.id, { ...(pending.current.get(row.id) ?? {}), ...row });
+      });
+    ch
       .on("postgres_changes", { event: "*", schema: "public", table: "posts" }, (msg) => {
         const row = msg.new as Post;
         if (row?.id) setPosts((l) => upsert(l, row, postLimit));
@@ -87,13 +89,24 @@ export function useSociety({ posts: postLimit = 80, initial }: { posts?: number;
       })
       .subscribe();
 
-    const t = setInterval(() => setTick((n) => n + 1), 1000);
+    const t = setInterval(() => {
+      if (pending.current.size) {
+        const batch = pending.current;
+        pending.current = new Map();
+        setAgents((m) => {
+          const next = new Map(m);
+          for (const [id, row] of batch) next.set(id, { ...(m.get(id) ?? {}), ...row });
+          return next;
+        });
+      }
+      setTick((n) => n + 1);
+    }, 1000);
     return () => {
       cancelled = true;
       clearInterval(t);
       sb.removeChannel(ch);
     };
-  }, [postLimit]);
+  }, [postLimit, liveAgents]);
 
   const list = useMemo(() => Array.from(agents.values()), [agents]);
   const readableEvents = useMemo(

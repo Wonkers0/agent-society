@@ -23,7 +23,7 @@ export async function loadFacts(windowMin = 90) {
   });
   const since = new Date(Date.now() - windowMin * 60_000).toISOString();
   const [a, e, o, p, w] = await Promise.all([
-    db.from("agents").select("id,name,alive").order("id").limit(1000),
+    db.from("agents").select("id,name,alive").order("id").limit(5000),
     db.from("events").select("id,agent_id,target_id,kind,text,created_at").in("kind", ["death", "buy", "purchase", "gift"]).gte("created_at", since).order("id", { ascending: false }).limit(2000),
     db.from("offers").select("*").gte("created_at", since).order("id", { ascending: false }).limit(1000),
     db.from("posts").select("id,agent_id,reply_to,content,likes,created_at").gte("created_at", since).order("id", { ascending: false }).limit(2000),
