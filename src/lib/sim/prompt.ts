@@ -5,7 +5,7 @@ const n = z.number().int().nullable();
 export const turnSchema = z.object({
   thought: z
     .string()
-    .describe("Your private inner monologue right now, first person, 1-3 sentences. Honest feelings. Nobody else sees this."),
+    .describe("Your private inner monologue right now, first person. Nobody else sees this."),
   mood: z.string().describe("One lowercase word for how you feel right now."),
   actions: z
     .array(
