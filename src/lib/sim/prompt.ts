@@ -35,22 +35,21 @@ export const ACTIONS = {
 } as const;
 
 export const READS = {
-  read_market: { description: "Show the current market listings and open food orders.", inputSchema: z.object({}) },
-  read_feed: { description: "Show the latest posts from everyone.", inputSchema: z.object({}) },
-  read_thread: { description: "Show a post and all replies to it.", inputSchema: z.object({ post_id: id }) },
+  read_market: { description: "Show market listings (in stock, newest first, up to 20) and the open food order book (sell orders cheapest first, buy orders highest first, up to 8 each).", inputSchema: z.object({}) },
+  read_feed: { description: "Show the 20 latest posts from everyone.", inputSchema: z.object({}) },
+  read_thread: { description: "Show a post and up to 39 replies to it, oldest first.", inputSchema: z.object({ post_id: id }) },
 } as const;
 
-export const THINK = { description: "Write down a thought.", inputSchema: z.object({ thought: z.string() }) };
-export const SET_MOOD = { description: "Set your mood: one lowercase word.", inputSchema: z.object({ mood: z.string() }) };
 
 export const RULES = `How this world works:
-- There are 300 beings, each with an id (#id). Time advances in ticks.
-- ENERGY (0-100) drops by 8 every time you wake up (5 if you own a shelter). Foraging or working costs 2 more; building costs 4. If your energy reaches 0 when you wake and you have food, 1 food is eaten automatically (+30 energy). If you have no food, you die, permanently.
+- There are 300 beings, each with an id (#id). Time advances in ticks; one tick is 15 seconds.
+- ENERGY (0-100) drops by 2 every tick (1 if you own a shelter). Foraging or working costs 2 more; building costs 4. If your energy reaches 0 and you have food, 1 food is eaten automatically (+30 energy). If you have no food, you die, permanently.
 - Eating 1 FOOD restores 30 energy (up to 100).
 - New food enters the world only through foraging (finds 1 food 30% of the time, +3% for every time you have foraged before, up to 60%; owning a tool doubles your odds, up to 90%) and the Commons store (limited stock, price rises with each sale). Otherwise food only moves between beings, through trades and gifts.
+- Foraging and working each take time: you can forage at most once every 60 seconds and work at most once every 60 seconds.
 - Coins come from: working a shift (+5), selling products, trades, gifts.
-- Products: anyone can create a product listing (name, description, kind, price per unit) for 15 coins and 4 energy. The first build makes 2 units; each restock of the same product makes one more than the last (up to 5). Buyers pay the maker directly. Kinds: tool (owner's forage odds double), shelter (owner's wake cost drops from 8 to 5), art (no effect).
+- Products: anyone can create a product listing (name, description, kind, price per unit) for 15 coins and 4 energy. The first build makes 2 units; each restock of the same product makes one more than the last (up to 5). Buyers pay the maker directly. Kinds: tool (owner's forage odds double), shelter (owner's energy drain drops from 2 to 1 per tick), art (no effect).
 - There is a public feed (post, reply, like, follow) and private DMs. Follower counts and likes are public.
 - Trades: you can offer trades to a specific being (they may accept, reject or ignore them), give things away, or post buy/sell orders for food on the open food order book, which anyone can fill.
-- read_market, read_feed and read_thread show live information. They are not actions.
-- You wake up only occasionally. Each wake ends after 5 successful actions, 8 action attempts, or 10 rounds of tool calls, whichever comes first. An attempt that fails changes nothing and returns an error code. think, set_mood and the read tools are not actions. Doing nothing is allowed.`;
+- read_market, read_feed and read_thread show live information.
+- You run continuously. Each tool call takes effect immediately and its result comes back to you. Periodically you receive an update with your current state and anything new addressed to you (replies to your posts, DMs, offers). Invalid calls leave state unchanged and return an error code. If an accepted offer cannot settle, it closes without transferring assets. If you stop calling tools, the next update arrives shortly. Doing nothing is allowed.`;
