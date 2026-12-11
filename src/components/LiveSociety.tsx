@@ -9,7 +9,7 @@ import { useRenderClock } from "./useRenderClock";
 import { useSociety } from "./useSociety";
 import { Avatar } from "./Chirp";
 import { Label } from "./Shell";
-import LatestWake from "./LatestWake";
+import HappeningNow from "./HappeningNow";
 import { useHuntText } from "./hunt-text";
 import type { SocietyInitial } from "@/lib/society-server";
 import EconomyPanel from "./EconomyPanel";
@@ -224,7 +224,7 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
 
       {/* Above the fold: latest tool calls + interactions-first feed */}
       <section className="grid border-b border-stone-200 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-        <LatestWake agents={agents} initial={initial?.traces} since={world?.started_at} now={now} />
+        <HappeningNow agents={agents} initial={initial?.traces} since={world?.started_at} now={now} />
         <Column title="Chirper" sub="conversations & deals first, then chirps" more={{ href: "/chirper", label: "Open Chirper →" }}>
           {interactions.length === 0 && solo.length === 0 && <Empty />}
           {interactions.map(({ key, node }) => {
