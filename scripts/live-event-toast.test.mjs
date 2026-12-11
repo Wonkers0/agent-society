@@ -21,6 +21,21 @@ test("only trades and gifts meeting the amount threshold qualify", () => {
   assert.equal(eventToast(event("trade", "Ada filled Jon's order 85: 1 food for 15 coins.")), undefined);
 });
 
+test("settled direct trades use structured amounts from either side", () => {
+  const trade = event("trade", "Ada Reed accepted a deal with Jon Ito: Jon Ito gave 2 food + 0 coins for 0 food + 40 coins.");
+  const data = { offer_id: 15, from_id: 12, to_id: 7, give_food: 2, give_coins: 0, want_food: 0, want_coins: 40 };
+  assert.equal(eventToast(trade), undefined);
+  assert.equal(eventToast({ ...trade, data: { ...data, want_coins: 39 } }), undefined);
+  assert.deepEqual(eventToast({ ...trade, data }), {
+    key: "event-3", agentId: 7, kind: "Large trade", text: "Jon gave Ada 2 food for 40 coins.",
+  });
+
+  assert.equal(eventToast({
+    ...event("trade", "Ada accepted a deal with Jon: Jon gave 5 food + 0 coins for 0 food + 0 coins."),
+    data: { ...data, give_food: 5, want_coins: 0 },
+  }).text, "Jon gave Ada 5 food.");
+});
+
 test("a sold-out product links to the maker and can sell out again after restocking", () => {
   const product = { id: 3, maker_id: 19, name: "Bread", stock: 0, sold: 2 };
   assert.deepEqual(soldOutToast(product, { id: 3 }), {

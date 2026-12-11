@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
-import { eventToast, soldOutToast, type EventToast } from "./live-event-toast";
-import type { Product, SimEvent } from "./types";
+import { eventToast, soldOutToast, type EventToast, type ToastEvent } from "./live-event-toast";
+import type { Product } from "./types";
 
 const MAX_VISIBLE = 3;
 const DISPLAY_MS = 10_000;
@@ -26,7 +26,7 @@ export default function LiveEventToasts() {
     const channel = sb
       .channel(`live-event-toasts-${Math.random()}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "events" }, (message) => {
-        show(eventToast(message.new as SimEvent));
+        show(eventToast(message.new as ToastEvent));
       })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "products", filter: "stock=eq.0" }, (message) => {
         show(soldOutToast(message.new as Product, message.old));

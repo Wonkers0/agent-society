@@ -2,6 +2,10 @@ import type { Agent, Product, SimEvent } from "./types";
 
 type Kind = "Death" | "Offer refused" | "Large trade" | "Large gift" | "Sold out";
 
+export type ToastEvent = SimEvent & {
+  data?: { give_food: number; give_coins: number; want_food: number; want_coins: number } | null;
+};
+
 export type EventToast = {
   key: string;
   agentId: Agent["id"];
@@ -14,7 +18,7 @@ const large = (food: number, coins: number) => food >= 5 || coins >= 40;
 const amounts = (food: number, coins: number) =>
   [food ? `${food} food` : "", coins ? `${coins} coins` : ""].filter(Boolean).join(" and ");
 
-export function eventToast(event: SimEvent): EventToast | undefined {
+export function eventToast(event: ToastEvent): EventToast | undefined {
   if (event.agent_id == null || !event.text) return;
   const base = { key: `event-${event.id}`, agentId: event.agent_id };
 
@@ -39,6 +43,20 @@ export function eventToast(event: SimEvent): EventToast | undefined {
       break;
     }
     case "trade": {
+      if (event.data) {
+        const { give_food, give_coins, want_food, want_coins } = event.data;
+        if (!large(give_food, give_coins) && !large(want_food, want_coins)) break;
+        const names = event.text.match(/^(.+) accepted a deal with (.+?): /);
+        if (!names) break;
+        const accepted = first(names[1]);
+        const offered = first(names[2]);
+        const given = amounts(give_food, give_coins);
+        const wanted = amounts(want_food, want_coins);
+        const text = given
+          ? `${offered} gave ${accepted} ${given}${wanted ? ` for ${wanted}` : ""}.`
+          : `${accepted} gave ${offered} ${wanted}.`;
+        return { ...base, kind: "Large trade", text };
+      }
       const match = event.text.match(/^(.+) filled (.+)'s order \d+: (\d+) food for (\d+) coins\.$/);
       if (!match) break;
       const food = Number(match[3]);
