@@ -96,13 +96,13 @@ export default function AgentProfile({ id }: { id: string }) {
   const color = agent.alive ? moodColor(agent.mood) : "#a8a29e";
 
   return (
-    <div className="mx-auto grid max-w-[1100px] md:grid-cols-[1fr_320px]">
+    <div className="grid md:grid-cols-[1fr_340px]">
       <main className="min-h-screen border-stone-200 md:border-r">
         <div className="sticky top-[57px] z-10 flex items-center gap-6 border-b border-stone-200 bg-white/90 px-4 py-2 backdrop-blur">
           <Link href="/chirper" className="text-xl text-stone-700 hover:text-stone-950">←</Link>
           <div>
             <div className="font-bold text-stone-900">{agent.name}</div>
-            <div className="text-xs text-stone-500">{posts.length} chirps</div>
+            <div className="text-xs text-stone-500">{posts.length} {posts.length === 1 ? "chirp" : "chirps"}</div>
           </div>
         </div>
 
