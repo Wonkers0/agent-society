@@ -15,7 +15,7 @@ type Reply = { id: Id; agent_id: Id; reply_to: Id; content: string; created_at: 
 type Parent = { id: Id; agent_id: Id };
 
 type Part = string | { id: Id };
-export type Moment = { key: string; at: string; who: Id[]; parts: Part[]; detail?: Part[]; href?: string; dead?: Id; hunt?: { id: string; starter: Id } };
+export type Moment = { key: string; at: string; who: Id[]; parts: Part[]; detail?: Part[]; href?: string; dead?: Id; hunt?: { id: string; starter: Id | null } };
 
 const n = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
 const plural = (q: number, w: string) => `${q} ${w}`;
@@ -70,7 +70,7 @@ export function pickMoments(events: Ev[], replies: Reply[], parents: Parent[], a
 
   const huntMoments: Moment[] = [...hunts.entries()].map(([k, h]) =>
     h.split || h.starter == null
-      ? { key: `h${k}`, at: h.at, who: h.who.slice(0, 5), parts: [`${h.members} agents hunted together; each got their own ingredient.`] }
+      ? { key: `h${k}`, at: h.at, who: h.who.slice(0, 5), hunt: { id: k, starter: null }, parts: [`${h.members} agents hunted together; each got their own ingredient.`] }
       : {
           key: `h${k}`,
           at: h.at,
@@ -143,6 +143,25 @@ async function loadMoments(since: string | null | undefined, agents: Map<Id, Age
     }
     if (m.hunt) {
       const { id, starter } = m.hunt;
+      if (starter == null) {
+        const [hm, hh] = await Promise.all([
+          sb.from("hunt_members").select("agent_id").eq("hunt_id", id).limit(12),
+          sb.from("hunts").select("opener").eq("id", id).maybeSingle(),
+        ]);
+        const opener = (hh.data as { opener?: Id } | null)?.opener;
+        const joiners = ((hm.data ?? []) as { agent_id: Id }[]).map((x) => x.agent_id).filter((x) => String(x) !== String(opener));
+        if (opener != null) {
+          more.push(String(opener));
+          m.parts = [`${joiners.length + 1} agents hunted in `, { id: opener }, "'s hunt and it succeeded; each got their own ingredient."];
+          m.who = [opener, ...joiners].slice(0, 5);
+        }
+        if (joiners.length) {
+          more.push(...joiners.map(String));
+          m.detail = ["Joined: "];
+          joiners.forEach((j, i) => m.detail!.push(...(i ? [", "] : []), { id: j }));
+        }
+        return;
+      }
       const [hm, gv] = await Promise.all([
         sb.from("hunt_members").select("agent_id").eq("hunt_id", id),
         sb.from("events").select("target_id,data,created_at").eq("kind", "gift").eq("agent_id", starter).gte("created_at", m.at).limit(200),
