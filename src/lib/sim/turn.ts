@@ -1,25 +1,54 @@
-import { generateObject } from "ai";
+import { generateText, isStepCount, tool, type ToolSet } from "ai";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { RULES, turnSchema } from "./prompt";
+import { ACTIONS, RULES, SET_MOOD, THINK } from "./prompt";
 
 const first = (name: string) => name.split(" ")[0];
 
 export const MODEL = process.env.SIM_MODEL || "openai/gpt-6-luna";
 export const FALLBACK_MODEL = process.env.SIM_FALLBACK_MODEL || "google/gemini-2.5-flash-lite";
+const MAX_ACTIONS = 5;
 let primaryBlockedUntil = 0;
 
-async function think(system: string, prompt: string) {
+type Step = { tool: string; args: unknown; result: unknown };
+
+function buildTools(db: SupabaseClient, agentId: number, secret: string, mind: { thoughts: string[]; mood: string | null; acted: number }) {
+  const tools: ToolSet = {
+    think: tool({ ...THINK, execute: async ({ thought }: { thought: string }) => { mind.thoughts.push(thought); return "ok"; } }),
+    set_mood: tool({ ...SET_MOOD, execute: async ({ mood }: { mood: string }) => { mind.mood = mood; return "ok"; } }),
+  };
+  for (const [type, def] of Object.entries(ACTIONS)) {
+    tools[type] = tool({
+      ...(def as { description: string; inputSchema: typeof THINK.inputSchema }),
+      execute: async (args: Record<string, unknown>) => {
+        if (mind.acted >= MAX_ACTIONS) return { result: `You have used all ${MAX_ACTIONS} actions for this wake.` };
+        mind.acted++;
+        const action = type === "build" ? { ...args, type, text: args.description } : { ...args, type };
+        const { data, error } = await db.rpc("act", { p_agent: agentId, p_action: action, p_secret: secret });
+        if (error) throw error;
+        return data;
+      },
+    });
+  }
+  return tools;
+}
+
+async function think(system: string, prompt: string, tools: ToolSet) {
   const call = (model: string) =>
-    generateObject({ model, schema: turnSchema, system, prompt, abortSignal: AbortSignal.timeout(45000) });
+    generateText({
+      model, system, prompt, tools,
+      stopWhen: isStepCount(8),
+      providerOptions: { openai: { reasoningEffort: "none" } },
+      abortSignal: AbortSignal.timeout(50000),
+    });
   if (Date.now() >= primaryBlockedUntil) {
     try {
-      return { ...(await call(MODEL)), model: MODEL };
+      return { result: await call(MODEL), model: MODEL };
     } catch (e) {
       if (!/free tier|credit|RestrictedModels|customer_verification/i.test(String(e))) throw e;
       primaryBlockedUntil = Date.now() + 60_000;
     }
   }
-  return { ...(await call(FALLBACK_MODEL)), model: FALLBACK_MODEL };
+  return { result: await call(FALLBACK_MODEL), model: FALLBACK_MODEL };
 }
 
 type Agent = {
@@ -134,20 +163,41 @@ ${(offersIn.data ?? []).map((o) => offerFmt(o, true)).join("\n") || "(none)"}
 YOUR RECENT OFFERS:
 ${(offersOut.data ?? []).map((o) => offerFmt(o, false)).join("\n") || "(none)"}
 
-What goes through your mind, and what do you do?`;
+You are awake.`;
   return { system, user };
 }
 
 export async function runTurn(db: SupabaseClient, me: Agent, s: Shared, secret: string) {
   const { system, user } = await buildPrompt(db, me, s);
-  const { object, model } = await think(system, user);
-  const { error } = await db.rpc("apply_turn", {
+  const mind = { thoughts: [] as string[], mood: null as string | null, acted: 0 };
+  const tools = buildTools(db, me.id, secret, mind);
+  let model = MODEL;
+  let steps: Step[] = [];
+  let finalText: string | null = null;
+  let reasoning: string | null = null;
+  let usage = { inputTokens: undefined as number | undefined, outputTokens: undefined as number | undefined };
+  let error: string | null = null;
+  try {
+    const r = await think(system, user, tools);
+    model = r.model;
+    steps = r.result.steps.flatMap((st) => st.toolResults.map((tr) => ({ tool: tr.toolName, args: tr.input, result: tr.output })));
+    finalText = r.result.text || null;
+    reasoning = r.result.steps.map((st) => st.reasoningText).filter(Boolean).join("\n\n") || null;
+    usage = r.result.totalUsage;
+  } catch (e) {
+    if (mind.acted === 0 && mind.thoughts.length === 0) throw e;
+    error = String(e).slice(0, 500);
+  }
+  const { error: dbError } = await db.rpc("finish_turn", {
     p_agent: me.id,
-    p_thought: object.thought,
-    p_mood: object.mood,
-    p_actions: object.actions,
+    p_thought: mind.thoughts.length ? mind.thoughts.join("\n") : null,
+    p_mood: mind.mood,
+    p_trace: {
+      tick: s.world.tick, model, prompt: `${system}\n\n---\n\n${user}`, reasoning, steps, final_text: finalText, error,
+      input_tokens: usage.inputTokens ?? null, output_tokens: usage.outputTokens ?? null,
+    },
     p_secret: secret,
   });
-  if (error) throw error;
-  return { id: me.id, name: me.name, model, ...object };
+  if (dbError) throw dbError;
+  return { id: me.id, name: me.name, model, thought: mind.thoughts.join(" ") || null, mood: mind.mood, steps: steps.map((x) => x.tool), error };
 }
