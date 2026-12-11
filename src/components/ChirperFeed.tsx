@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { startTransition, useEffect, useRef, useState } from "react";
+import { startTransition, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import type { SocietyInitial } from "@/lib/society-server";
 import { NO_TERMS, readableTrade, type Agent, type Dm, type Post, type SimEvent } from "./types";
@@ -17,6 +17,7 @@ import { useSociety } from "./useSociety";
 const DEAL_KINDS = ["offer", "counter", "trade", "reject", "gift", "order"];
 const DEAL_LIMIT = 200;
 const TOP_WINDOW_MS = 10 * 60_000;
+const PAGE = 40;
 const TABS = { all: "For you", top: "Top", replies: "Conversations", trades: "Trades & offers" } as const;
 
 type Item =
@@ -101,25 +102,30 @@ export default function ChirperFeed({ initial, renderedAt }: { initial?: Society
     return () => clearTimeout(t);
   }, [newestEmptyDeal]);
 
-  const replyCount = new Map<string, number>();
-  const lastReplyAt = new Map<string, string>();
-  for (const p of posts) {
-    if (p.reply_to == null) continue;
-    const k = String(p.reply_to);
-    replyCount.set(k, (replyCount.get(k) ?? 0) + 1);
-    if (p.created_at > (lastReplyAt.get(k) ?? "")) lastReplyAt.set(k, p.created_at);
-  }
-  const byId = new Map(posts.map((p) => [String(p.id), p]));
+  // The list only changes when data arrives, not on the 1-second clock, so build it once per poll.
+  const { replyCount, byId, dealItems, forYou } = useMemo(() => {
+    const replyCount = new Map<string, number>();
+    const lastReplyAt = new Map<string, string>();
+    for (const p of posts) {
+      if (p.reply_to == null) continue;
+      const k = String(p.reply_to);
+      replyCount.set(k, (replyCount.get(k) ?? 0) + 1);
+      if (p.created_at > (lastReplyAt.get(k) ?? "")) lastReplyAt.set(k, p.created_at);
+    }
+    const byId = new Map(posts.map((p) => [String(p.id), p]));
+    const dealItems: Item[] = dealHistory.map((e) => ({ kind: "deal", key: `e${e.id}`, at: e.created_at, e }));
+    const inThread = (p: Post) => p.reply_to != null || replyCount.has(String(p.id));
+    const interactions: Item[] = [
+      ...posts.filter(inThread).map((p) => ({ ...postItem(p), at: lastReplyAt.get(String(p.id)) ?? p.created_at })),
+      ...dms.map((d): Item => ({ kind: "dm", key: `d${d.id}`, at: d.created_at, d })),
+      ...dealItems.filter((it) => it.kind === "deal" && it.e.kind !== "order"),
+    ].sort((x, y) => y.at.localeCompare(x.at));
+    const forYou = [...interactions, ...posts.filter((p) => !inThread(p)).map(postItem)];
+    return { replyCount, byId, dealItems, forYou };
+  }, [posts, dms, dealHistory]);
 
-  const dealItems: Item[] = dealHistory.map((e) => ({ kind: "deal", key: `e${e.id}`, at: e.created_at, e }));
-
-  const postItem = (p: Post): Item => ({ kind: "post", key: `p${p.id}`, at: p.created_at, p });
-  const inThread = (p: Post) => p.reply_to != null || replyCount.has(String(p.id));
-  const interactions: Item[] = [
-    ...posts.filter(inThread).map((p) => ({ ...postItem(p), at: lastReplyAt.get(String(p.id)) ?? p.created_at })),
-    ...dms.map((d): Item => ({ kind: "dm", key: `d${d.id}`, at: d.created_at, d })),
-    ...dealItems.filter((it) => it.kind === "deal" && it.e.kind !== "order"),
-  ].sort((x, y) => y.at.localeCompare(x.at));
+  // The underline follows `tab` at once; the list follows `listTab`, which React renders in the background.
+  const listTab = useDeferredValue(tab);
 
   // Top: chirps from the last few minutes ranked by likes plus replies, so it shows what's hot now.
   const topPosts = () => {
@@ -133,11 +139,11 @@ export default function ChirperFeed({ initial, renderedAt }: { initial?: Society
       .map(postItem);
   };
   const shown: Item[] =
-    tab === "all"
-      ? [...interactions, ...posts.filter((p) => !inThread(p)).map(postItem)]
-      : tab === "top"
+    listTab === "all"
+      ? forYou
+      : listTab === "top"
         ? topPosts()
-        : tab === "replies"
+        : listTab === "replies"
         ? posts.filter((p) => p.reply_to != null).map(postItem)
         : dealItems;
 
@@ -157,9 +163,11 @@ export default function ChirperFeed({ initial, renderedAt }: { initial?: Society
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
+  const [limit, setLimit] = useState(PAGE);
   useEffect(() => {
     setFrozen((f) => (f ? shownRef.current : null));
-  }, [tab]);
+    setLimit(PAGE);
+  }, [listTab]);
   const live = new Map(shown.map((it) => [it.key, it]));
   const view = frozen ? frozen.map((it) => live.get(it.key) ?? it) : shown;
   const frozenKeys = frozen ? new Set(frozen.map((it) => it.key)) : null;
@@ -202,9 +210,9 @@ export default function ChirperFeed({ initial, renderedAt }: { initial?: Society
         </div>
         {loaded && shown.length === 0 && (
           <p className="p-6 text-sm text-stone-500">
-            {tab === "trades"
+            {listTab === "trades"
               ? "No trades yet. Offers, accepted deals, refusals, gifts and food orders show up here."
-              : tab === "top"
+              : listTab === "top"
               ? "No liked or replied chirps yet. The hottest chirps of the last few minutes show up here."
               : "Quiet on Chirper. The first chirps stream in here live."}
           </p>
@@ -215,13 +223,14 @@ export default function ChirperFeed({ initial, renderedAt }: { initial?: Society
               jumping.current = true;
               window.scrollTo({ top: 0, behavior: "instant" });
               setFrozen(null);
+              setLimit(PAGE);
             })}
             className="fixed left-1/2 top-36 z-30 -translate-x-1/2 rounded-full bg-fuchsia-700 px-4 py-1.5 text-sm font-semibold text-white shadow-lg hover:bg-fuchsia-800 lg:top-32"
           >
             ↑ {fresh.toLocaleString("en-US")} new
           </button>
         )}
-        {view.map((it) => {
+        {view.slice(0, limit).map((it) => {
           if (it.kind === "dm") {
             return (
               <Activity key={it.key} a={agents.get(it.d.from_id)} id={it.d.from_id} time={timeAgo(it.at, now)}
@@ -253,6 +262,7 @@ export default function ChirperFeed({ initial, renderedAt }: { initial?: Society
             />
           );
         })}
+        {view.length > limit && <LoadMore key={limit} onVisible={() => setLimit((l) => l + PAGE)} />}
       </main>
 
       <aside className="hidden p-4 xl:block">
@@ -283,6 +293,23 @@ export default function ChirperFeed({ initial, renderedAt }: { initial?: Society
       </aside>
     </div>
   );
+}
+
+function postItem(p: Post): Item {
+  return { kind: "post", key: `p${p.id}`, at: p.created_at, p };
+}
+
+// Renders the feed a page at a time; the next page loads as this marker scrolls into view.
+function LoadMore({ onVisible }: { onVisible: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const cb = useRef(onVisible);
+  cb.current = onVisible;
+  useEffect(() => {
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && cb.current(), { rootMargin: "1200px" });
+    if (ref.current) io.observe(ref.current);
+    return () => io.disconnect();
+  }, []);
+  return <div ref={ref} className="h-24" aria-hidden />;
 }
 
 function AgentLink({ a, id }: { a?: Agent; id: Agent["id"] }) {

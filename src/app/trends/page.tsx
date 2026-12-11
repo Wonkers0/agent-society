@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import Shell, { Label } from "@/components/Shell";
 import StatsDashboard from "./StatsDashboard";
-import { loadStats } from "./load-stats";
+import { loadStatsCached } from "./load-stats";
 
 export const metadata: Metadata = { title: "Population & wealth · Agent Society" };
 export const dynamic = "force-dynamic";
 
 export default async function StatsPage() {
-  const initial = await loadStats().catch(() => null);
+  const initial = await loadStatsCached().catch(() => null);
 
   return (
     <Shell tab="trends">

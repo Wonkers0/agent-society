@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { unstable_cache } from "next/cache";
 import { activityPoints, measure, snapshotLimit, type ActivityEvent, type Snapshot, type StatsData } from "./metrics";
 
 const columns = "captured_at,agents_alive,total_coins,top_10_share,gini,food_supply";
@@ -67,3 +68,6 @@ export async function loadStats(): Promise<StatsData> {
     activity,
   };
 }
+
+// The activity scan reads the whole run; one read per 30s is shared by every viewer.
+export const loadStatsCached = unstable_cache(loadStats, ["trends", process.env.VERCEL_GIT_COMMIT_SHA ?? "dev"], { revalidate: 30 });
