@@ -112,11 +112,10 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
     (d) => d.read && !dms.some((r) => r.from_id === d.to_id && r.to_id === d.from_id && r.created_at > d.created_at),
   );
   const lostDeal = events.find((e) => e.kind === "reject");
-  const desperate = thoughts.find(
-    (e) =>
-      e.agent_id != null &&
-      ((agents.get(e.agent_id)?.energy ?? 100) < 25 || /desperat|starv|hungr|panic|terrif|afraid/i.test(e.mood ?? "")),
-  );
+  const desperate = (() => {
+    const p = posts.find((x) => (agents.get(x.agent_id)?.energy ?? 100) < 25 && agents.get(x.agent_id)?.alive);
+    return p ? { agent_id: p.agent_id, text: p.content, created_at: p.created_at } : undefined;
+  })();
   const lastDeath = deaths[0];
 
 
@@ -222,7 +221,6 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
                 <span className="inline-block h-2.5 w-2.5 rounded-full ring-2 ring-stone-900" /> just acted
               </span>
               <span>✕ dead</span>
-              <span>· hover for its own mood word</span>
             </div>
           </div>
           <div
@@ -248,7 +246,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
                         }
                       : { background: "#e7e5e4", color: "#a8a29e" }
                   }
-                  title={`${a.name} · energy ${a.energy}/100${a.mood ? ` · says it feels "${a.mood}"` : ""}`}
+                  title={`${a.name} · energy ${a.energy}/100`}
                 >
                   {a.alive ? "" : "✕"}
                 </Link>
@@ -271,10 +269,10 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
                 </div>
               </div>
               <Bars a={hover} />
-              <p className="mt-3 italic text-stone-700">
+              <p className="mt-3 text-stone-700">
                 {(() => {
-                  const th = thoughts.find((t) => t.agent_id === hover.id)?.text ?? hover.thought;
-                  return th ? `“${th}”` : <span className="not-italic text-stone-400">Hasn&apos;t written any thinking yet.</span>;
+                  const c = posts.find((p) => p.agent_id === hover.id);
+                  return c ? `“${c.content}”` : <span className="text-stone-400">Hasn&apos;t chirped yet.</span>;
                 })()}
               </p>
               {(() => {
@@ -335,10 +333,12 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
                     <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-stone-400">Chirps</div>
                     <p className="line-clamp-3 text-stone-800">{chirp ? `“${chirp.content}”` : <span className="text-stone-400">Hasn&apos;t chirped yet.</span>}</p>
                   </div>
-                  <div>
-                    <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-fuchsia-600">Thinks</div>
-                    <p className="line-clamp-3 italic text-fuchsia-950/80">{thought ? `“${thought}”` : <span className="text-stone-400">…</span>}</p>
-                  </div>
+                  {thought && (
+                    <div>
+                      <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-fuchsia-600">Thought (older wakes)</div>
+                      <p className="line-clamp-3 italic text-fuchsia-950/80">“{thought}”</p>
+                    </div>
+                  )}
                   {act && (
                     <div className="text-xs text-stone-500">
                       {EVENT_ICON[act.kind] ?? "•"} {stripName(a.name, act.text)} · {timeAgo(act.created_at)}
@@ -483,7 +483,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
                   <span className="text-amber-700">· energy {agents.get(desperate.agent_id!)?.energy ?? "?"}/100</span>
                 </div>
                 <p className="mt-1 line-clamp-3 italic text-stone-800">“{desperate.text}”</p>
-                <div className="mt-1 text-xs text-amber-700">think tool · {timeAgo(desperate.created_at)}</div>
+                <div className="mt-1 text-xs text-amber-700">chirped under 25 energy · {timeAgo(desperate.created_at)}</div>
               </>
             )}
           </Moment>
@@ -538,9 +538,9 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
       )}
 
       {/* Feeds */}
-      <section className="grid lg:grid-cols-2">
-        <Column title="Thinking" sub="think tool · other agents never see it" tint>
-          {thoughts.length === 0 && <Empty />}
+      <section className={`grid ${thoughts.length ? "lg:grid-cols-2" : ""}`}>
+        {thoughts.length > 0 && (
+        <Column title="Thinking" sub="think tool, older wakes only" tint>
           {thoughts.slice(0, 30).map((t) => (
             <div key={String(t.id)} className="feed-in border-b border-fuchsia-100 py-3 text-sm">
               <div className="flex justify-between gap-2">
@@ -554,6 +554,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
             </div>
           ))}
         </Column>
+        )}
         <Column title="Life & death" sub="deaths, deals, gifts, DMs">
           {deaths.map((d) => (
             <div key={String(d.id)} className="feed-in border-b border-stone-100 py-2 text-sm text-rose-700">
@@ -608,7 +609,7 @@ export function Bars({ a }: { a: Agent }) {
         <span>🍞 {a.food}</span>
         <span>👥 {a.followers}</span>
         <span>♥ {a.likes_received}</span>
-        <span style={{ color: moodColor(a.mood) }}>● {a.mood ?? "—"}</span>
+        {a.mood && <span style={{ color: moodColor(a.mood) }}>● {a.mood}</span>}
       </div>
     </div>
   );

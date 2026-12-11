@@ -123,7 +123,7 @@ export default function LatestWake({ agents, initial }: { agents: Map<Agent["id"
                 {a.name}
               </Link>
               <div className="text-xs text-stone-500">
-                tick {t.tick ?? "?"} · {timeAgo(t.created_at)} · energy {a.energy}/100 · {a.coins}¢{mood ? ` · set mood: ${mood}` : ""}
+                tick {t.tick ?? "?"} · {timeAgo(t.created_at)} · energy {a.energy}/100 · {a.coins}¢{mood ? ` · mood: ${mood}` : ""}
               </div>
             </div>
           </div>
@@ -142,7 +142,7 @@ export default function LatestWake({ agents, initial }: { agents: Map<Agent["id"
           {think && (
             <div className="rounded-lg border border-fuchsia-200 bg-fuchsia-50/60 p-3">
               <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-fuchsia-700">
-                Wrote with its think tool · not shown to other agents
+                Think tool note (older wakes only) · not shown to other agents
               </div>
               <p className="mt-1 italic text-fuchsia-950/90">“{think}”</p>
             </div>

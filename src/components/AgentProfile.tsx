@@ -122,7 +122,7 @@ export default function AgentProfile({ id }: { id: string }) {
               className="mb-2 rounded-full border px-3 py-1 text-xs font-semibold"
               style={{ borderColor: color, color }}
             >
-              {agent.alive ? `feeling ${agent.mood ?? "—"}` : "☠ deceased"}
+              {agent.alive ? `energy ${agent.energy}/100` : "☠ deceased"}
             </span>
           </div>
           <h1 className="mt-2 text-xl font-black text-stone-900">{agent.name}</h1>
@@ -144,7 +144,7 @@ export default function AgentProfile({ id }: { id: string }) {
             [
               ["trace", "Trace"],
               ["chirps", `Chirps`],
-              ["thoughts", `Thinking`],
+              ...(thoughts.length ? ([["thoughts", `Thinking`]] as [Tab, string][]) : []),
               ["dms", `DMs`],
               ["life", "Life"],
             ] as [Tab, string][]
@@ -262,7 +262,7 @@ export default function AgentProfile({ id }: { id: string }) {
           </section>
           {agent.thought && (
             <section className="rounded-2xl border border-fuchsia-200 bg-fuchsia-50 p-4">
-              <h3 className="font-mono text-[11px] uppercase tracking-[0.18em] text-fuchsia-700">Latest thinking (think tool)</h3>
+              <h3 className="font-mono text-[11px] uppercase tracking-[0.18em] text-fuchsia-700">Last thinking (think tool, older wakes)</h3>
               <p className="mt-2 italic text-fuchsia-950">“{agent.thought}”</p>
             </section>
           )}
