@@ -43,7 +43,11 @@ test("lays out 1,000 connected agents and preserves positions when only edge wei
   const interactions = agents.slice(1).map(({ id }) => ({ from: id - 1, to: id, kind: "dm" }));
   const initial = layout(aggregate(agents, interactions));
   assert.equal(initial.positions.size, 1000);
-  assert.equal(initial.labeled.size, 14);
+  assert.ok(initial.labeled.size > 0 && initial.labeled.size <= 14);
+  const labels = [...initial.labeled].map((id) => initial.positions.get(id));
+  for (const [i, a] of labels.entries()) {
+    assert.ok(labels.slice(i + 1).every((b) => Math.abs(a.y - b.y) >= 20 || Math.abs(a.x - b.x) >= 26));
+  }
   assert.ok([...initial.positions.values()].every(({ x, y }) => x > 0 && x < 1000 && y > 0 && y < initial.height));
   const updated = layout(aggregate(agents, [...interactions, interactions[0]]), initial);
   assert.equal(updated.positions, initial.positions);

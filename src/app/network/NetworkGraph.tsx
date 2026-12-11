@@ -56,7 +56,7 @@ export default function NetworkGraph() {
     return totals;
   }, [graph]);
   const point = highlighted === null ? undefined : map?.positions.get(highlighted);
-  const dense = (graph?.agents.length ?? 0) > 150;
+  const dense = (graph?.agents.length ?? 0) > 100;
   const edgeOpacity = (graph?.edges.length ?? 0) > 300 ? 0.25 : 0.48;
 
   return (

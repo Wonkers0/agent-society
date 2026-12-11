@@ -50,6 +50,19 @@ type Layout = {
   labeled: Set<number>;
 };
 
+function visibleLabels(positions: Map<number, Position>, ranked: number[]) {
+  const boxes: { x: number; y: number; halfWidth: number }[] = [];
+  const labeled = new Set<number>();
+  for (const id of ranked) {
+    const { x, y, name } = positions.get(id)!;
+    const halfWidth = name.length * 3 + 4;
+    if (boxes.some((box) => Math.abs(box.y - y) < 20 && Math.abs(box.x - x) < box.halfWidth + halfWidth)) continue;
+    boxes.push({ x, y, halfWidth });
+    labeled.add(id);
+  }
+  return labeled;
+}
+
 export function layout({ agents, edges }: Graph, previous?: Layout): Layout {
   const activity = new Map<number, number>();
   const degree = new Map<number, number>();
@@ -64,15 +77,17 @@ export function layout({ agents, edges }: Graph, previous?: Layout): Layout {
     degree.set(to, (degree.get(to) ?? 0) + 1);
   }
   const topology = [...pairs.keys()].join(";");
-  const labeled = new Set([...degree.keys()].sort((a, b) =>
+  const ranked = [...degree.keys()].sort((a, b) =>
     degree.get(b)! - degree.get(a)! || activity.get(b)! - activity.get(a)! || a - b,
-  ).slice(0, 14));
-  const result = { topology, activity, height: plotHeight, labeled };
+  ).slice(0, 14);
+  const result = (positions: Map<number, Position>) => ({
+    topology, activity, height: plotHeight, labeled: visibleLabels(positions, ranked), positions,
+  });
   if (previous?.topology === topology) {
     const positions = agents.some(({ id, name }) => previous.positions.get(id)?.name !== name)
       ? new Map(agents.map((agent) => [agent.id, { ...previous.positions.get(agent.id)!, ...agent }]))
       : previous.positions;
-    return { ...result, positions };
+    return result(positions);
   }
 
   const old = previous?.positions;
@@ -160,10 +175,11 @@ export function layout({ agents, edges }: Graph, previous?: Layout): Layout {
     const spanX = Math.max(...xs) - minX;
     const spanY = Math.max(...ys) - minY;
     const scale = Math.min(2.6, (width - 80) / Math.max(1, spanX), (plotHeight - 80) / Math.max(1, spanY));
+    const scaleX = Math.min(scale * (nodes.length > 75 ? 1.65 : 1), (width - 80) / Math.max(1, spanX));
     for (const n of nodes) {
-      n.x = width / 2 + (n.x - minX - spanX / 2) * scale;
+      n.x = width / 2 + (n.x - minX - spanX / 2) * scaleX;
       n.y = plotHeight / 2 + (n.y - minY - spanY / 2) * scale;
     }
   }
-  return { ...result, positions };
+  return result(positions);
 }
