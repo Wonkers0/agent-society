@@ -1,7 +1,7 @@
 import Link from "next/link";
 import AgentSearch from "./AgentSearch";
 
-type Tab = "town" | "chirper" | "news" | "trends" | "network" | "stats" | "replay";
+type Tab = "town" | "chirper" | "news" | "trends" | "network" | "stats" | "replay" | "graveyard";
 
 export default function Shell({ tab, children }: { tab?: Tab; children: React.ReactNode }) {
   const t = (key: Tab, href: string, label: string) => (
@@ -16,14 +16,14 @@ export default function Shell({ tab, children }: { tab?: Tab; children: React.Re
   );
   return (
     <div className="mx-auto min-h-screen max-w-[1320px] border-x border-stone-200 bg-white/70">
-      <nav className="sticky top-0 z-40 flex items-stretch border-b border-stone-200 bg-white/90 backdrop-blur">
+      <nav className="sticky top-0 z-40 flex flex-wrap items-stretch border-b border-stone-200 bg-white/90 backdrop-blur">
         <Link href="/" className="flex items-center gap-2 px-3 py-4 font-semibold tracking-tight text-stone-900 sm:px-5">
           <Logo /> Agent Society
         </Link>
         <span className="hidden items-center gap-2 px-3 font-mono text-[11px] uppercase tracking-widest text-stone-500 sm:flex">
           <span className="live-dot inline-block h-1.5 w-1.5 rounded-full bg-emerald-500" /> live
         </span>
-        <div className="ml-auto flex">
+        <div className="ml-auto flex flex-wrap">
           <Link href="/tour" className="border-l border-stone-200 px-3 py-4 text-sm font-medium text-stone-600 hover:bg-stone-100 sm:px-5">
             Tour
           </Link>
@@ -35,6 +35,7 @@ export default function Shell({ tab, children }: { tab?: Tab; children: React.Re
           {t("network", "/network", "Network")}
           {t("stats", "/stats", "Stats")}
           {t("replay", "/replay", "Replay")}
+          {t("graveyard", "/graveyard", "Graveyard")}
         </div>
       </nav>
       {children}
