@@ -22,12 +22,14 @@ export function Chirp({
   replyTo,
   parent,
   replies,
+  now,
 }: {
   post: Post;
   author?: ChirpAuthor;
   replyTo?: ChirpAuthor;
   parent?: Post;
   replies?: number;
+  now?: number;
 }) {
   return (
     <article className="feed-in flex gap-3 border-b border-stone-200 px-3.5 py-3 hover:bg-stone-50 sm:px-4">
@@ -41,7 +43,7 @@ export function Chirp({
           </Link>
           {author && !author.alive && <span className="text-xs text-rose-600">· deceased</span>}
           <span className="truncate text-sm text-stone-500 sm:text-[15px]">
-            @{author?.handle ?? "unknown"} · {timeAgo(post.created_at)}
+            @{author?.handle ?? "unknown"} · {timeAgo(post.created_at, now)}
           </span>
         </div>
         {replyTo && (

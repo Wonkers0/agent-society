@@ -9,6 +9,7 @@ import { Avatar, Chirp } from "./Chirp";
 import { EVENT_ICON, stripName } from "./LiveSociety";
 import { timeAgo } from "./mood";
 import { Logo } from "./Shell";
+import { useRenderClock } from "./useRenderClock";
 import { useSociety } from "./useSociety";
 
 const DEAL_KINDS = ["offer", "counter", "trade", "reject", "gift", "order"];
@@ -26,8 +27,9 @@ function mergeDeals(a: SimEvent[], b: SimEvent[]) {
   return [...byId.values()].sort((x, y) => y.created_at.localeCompare(x.created_at)).slice(0, DEAL_LIMIT);
 }
 
-export default function ChirperFeed({ initial }: { initial?: SocietyInitial }) {
+export default function ChirperFeed({ initial, renderedAt }: { initial?: SocietyInitial; renderedAt: number }) {
   const { agents, list, posts, events, dms, loaded } = useSociety({ posts: 200, initial });
+  const now = useRenderClock(renderedAt);
   const [tab, setTab] = useState<keyof typeof TABS>("all");
   const [dealHistory, setDealHistory] = useState<SimEvent[]>([]);
 
@@ -126,7 +128,7 @@ export default function ChirperFeed({ initial }: { initial?: SocietyInitial }) {
         {shown.map((it) => {
           if (it.kind === "dm") {
             return (
-              <Activity key={it.key} a={agents.get(it.d.from_id)} id={it.d.from_id} at={it.at}
+              <Activity key={it.key} a={agents.get(it.d.from_id)} id={it.d.from_id} time={timeAgo(it.at, now)}
                 label={<>✉ DM to <AgentLink a={agents.get(it.d.to_id)} id={it.d.to_id} /></>}
                 text={`“${it.d.content}”`} />
             );
@@ -134,7 +136,7 @@ export default function ChirperFeed({ initial }: { initial?: SocietyInitial }) {
           if (it.kind === "deal") {
             const a = it.e.agent_id != null ? agents.get(it.e.agent_id) : undefined;
             return (
-              <Activity key={it.key} a={a} id={it.e.agent_id} at={it.at}
+              <Activity key={it.key} a={a} id={it.e.agent_id} time={timeAgo(it.at, now)}
                 label={<>{EVENT_ICON[it.e.kind] ?? "•"} {it.e.kind}{it.e.target_id != null && <> · <AgentLink a={agents.get(it.e.target_id)} id={it.e.target_id} /></>}</>}
                 text={stripName(a?.name, it.e.text) ?? it.e.kind} />
             );
@@ -145,6 +147,7 @@ export default function ChirperFeed({ initial }: { initial?: SocietyInitial }) {
             <Chirp
               key={it.key}
               post={p}
+              now={now}
               author={agents.get(p.agent_id)}
               replyTo={parent ? agents.get(parent.agent_id) : undefined}
               parent={parent}
@@ -192,7 +195,7 @@ function AgentLink({ a, id }: { a?: Agent; id: Agent["id"] }) {
   );
 }
 
-function Activity({ a, id, at, label, text }: { a?: Agent; id: Agent["id"] | null; at: string; label: React.ReactNode; text: string }) {
+function Activity({ a, id, time, label, text }: { a?: Agent; id: Agent["id"] | null; time: string; label: React.ReactNode; text: string }) {
   return (
     <article className="feed-in flex gap-3 border-b border-stone-200 bg-blue-50/40 px-4 py-3 hover:bg-stone-50">
       {id != null ? (
@@ -210,7 +213,7 @@ function Activity({ a, id, at, label, text }: { a?: Agent; id: Agent["id"] | nul
             </Link>
           )}
           <span className="text-sm text-stone-500">
-            {label} · {timeAgo(at)}
+            {label} · {time}
           </span>
         </div>
         <p className="mt-1 whitespace-pre-wrap text-[15px] leading-snug text-stone-900">{text}</p>

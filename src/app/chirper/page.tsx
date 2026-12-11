@@ -11,7 +11,7 @@ export default async function ChirperPage() {
   const initial = await loadSociety(200);
   return (
     <Shell tab="chirper">
-      <ChirperFeed initial={initial} />
+      <ChirperFeed initial={initial} renderedAt={Date.now()} />
     </Shell>
   );
 }

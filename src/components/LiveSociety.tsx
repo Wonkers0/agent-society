@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { isStarving, type Agent } from "./types";
 import { ENERGY_LEGEND, energyColor, timeAgo } from "./mood";
+import { useRenderClock } from "./useRenderClock";
 import { useSociety } from "./useSociety";
 import { Avatar } from "./Chirp";
 import { Label } from "./Shell";
@@ -43,10 +44,7 @@ export function stripName(name: string | undefined, text: string | null) {
 export default function LiveSociety({ initial, renderedAt }: { initial?: SocietyInitial; renderedAt: number }) {
   const { agents, list, posts, events, dms, products, world, loaded, death, flash } = useSociety({ initial });
   const [hoverId, setHoverId] = useState<Agent["id"] | null>(null);
-  const [hydrated, setHydrated] = useState(false);
-  useEffect(() => setHydrated(true), []);
-
-  const now = hydrated ? Date.now() : renderedAt;
+  const now = useRenderClock(renderedAt);
   const ago = (iso: string | null | undefined) => timeAgo(iso, now);
   const hover = hoverId != null ? agents.get(hoverId) ?? null : null;
 

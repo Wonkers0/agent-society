@@ -17,7 +17,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
 
   return (
     <Shell tab="chirper">
-      <PostThread key={id} id={id} initial={thread} />
+      <PostThread key={id} id={id} initial={thread} renderedAt={Date.now()} />
     </Shell>
   );
 }

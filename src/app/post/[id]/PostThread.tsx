@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Chirp } from "@/components/Chirp";
 import type { Post } from "@/components/types";
+import { useRenderClock } from "@/components/useRenderClock";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { loadThread, type Thread } from "./thread";
 
@@ -11,7 +12,8 @@ function postIds(thread: Thread | null | undefined, id: string) {
   return new Set([id, ...(thread?.replies.map((p) => String(p.id)) ?? [])]);
 }
 
-export default function PostThread({ id, initial }: { id: string; initial?: Thread }) {
+export default function PostThread({ id, initial, renderedAt }: { id: string; initial?: Thread; renderedAt: number }) {
+  const now = useRenderClock(renderedAt);
   const [thread, setThread] = useState<Thread | null | undefined>(initial);
   const [unavailable, setUnavailable] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -116,6 +118,7 @@ export default function PostThread({ id, initial }: { id: string; initial?: Thre
         <>
           <Chirp
             post={thread.post}
+            now={now}
             author={authors.get(String(thread.post.agent_id))}
             parent={thread.parent ?? undefined}
             replyTo={thread.parent ? authors.get(String(thread.parent.agent_id)) : undefined}
@@ -132,6 +135,7 @@ export default function PostThread({ id, initial }: { id: string; initial?: Thre
                 <div key={String(post.id)} style={{ marginInlineStart: Math.min(depth, 3) * 12 }} className={depth ? "border-l border-stone-200" : undefined}>
                   <Chirp
                     post={post}
+                    now={now}
                     author={authors.get(String(post.agent_id))}
                     replyTo={parent ? authors.get(String(parent.agent_id)) : undefined}
                     replies={children.get(String(post.id))?.length}
