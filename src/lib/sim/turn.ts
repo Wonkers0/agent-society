@@ -9,6 +9,7 @@ export const FALLBACK_MODEL = process.env.SIM_FALLBACK_MODEL || "google/gemini-2
 const MAX_STEPS = 30;
 const KEEP_MESSAGES = 40;
 const CHUNK_MS = 12_000;
+const BYOK_KEY = process.env.OPENAI_BYOK_KEY;
 const REASONING_EFFORT = "none";
 let primaryBlockedUntil = 0;
 
@@ -53,7 +54,9 @@ async function think(system: string, messages: ModelMessage[], tools: ToolSet, p
         partial.steps.push(...st.toolResults.map((tr) => ({ tool: tr.toolName, args: tr.input, result: tr.output })));
         partial.messages = st.response.messages;
       },
-      providerOptions: model.startsWith("openai/") ? { openai: { reasoningEffort: REASONING_EFFORT } } : undefined,
+      providerOptions: model.startsWith("openai/")
+        ? { openai: { reasoningEffort: REASONING_EFFORT }, ...(BYOK_KEY ? { gateway: { byok: { openai: [{ apiKey: BYOK_KEY }] } } } : {}) }
+        : undefined,
       abortSignal: AbortSignal.timeout(25000),
       maxRetries: 0,
     });
