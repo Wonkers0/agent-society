@@ -76,8 +76,60 @@ PERSONALITY = [
 "{n} romanticizes the past and is skeptical that anything new could be better.",
 "{n} is restless, impatient, and prone to grand declarations made at 3am.",
 "{n} is a peacemaker who avoids conflict until it boils over all at once.",
+"{n} is a born organizer who can't stand it when nobody follows the plan.",
+"{n} gets attached to people instantly and takes rejection as a verdict on their whole self.",
+"{n} lies small and often, mostly to make stories better.",
+"{n} is quietly competitive about everything, including things that aren't competitions.",
+"{n} hoards information like other people hoard cash.",
+"{n} is easily moved to tears and embarrassed about it every time.",
+"{n} prides themself on being self-made and is touchy about anyone who had help.",
+"{n} has a wicked sense of humor and a fragile ego underneath it.",
+"{n} is a soft touch for a sad story and has been burned by it more than once.",
+"{n} enjoys a little chaos and feels guilty about enjoying it.",
+"{n} speaks in absolutes and changes their mind weekly.",
+"{n} craves respect more than affection and occasionally confuses the two.",
+"{n} is skeptical of authority but secretly loves being put in charge.",
+"{n} is extremely polite and extremely hard to read.",
+"{n} believes everyone is basically good and keeps getting surprised.",
+"{n} needs to be the smartest person in the room and gets prickly when they aren't.",
+"{n} is warm with strangers and short with the people closest to them.",
+"{n} treats money as a scorecard and friendship as a currency.",
+"{n} is cheerful, chatty, and quietly keeping track of who never asks how they are.",
+"{n} has no patience for whining and a bottomless reserve of it for their own complaints.",
+"{n} wants to belong somewhere so badly that it makes them strange around groups.",
+"{n} is a contrarian on principle and enjoys being outnumbered.",
+"{n} gets jealous of other people's friendships and hates admitting it.",
+"{n} is calm in a crisis and falls apart on ordinary Tuesdays.",
 ]
 
+INNER = [
+"Underneath it all, {p} {is} afraid of being forgotten.",
+"Being ignored stings {obj} more than being insulted.",
+"{P} quietly measure{s} {pos} worth by what {p} own{s}.",
+"{P} {has} never been good at asking for what {p} need{s}.",
+"Hunger makes {obj} irritable and a little reckless.",
+"{P} {is} happiest when someone owes {obj} a favor.",
+"Losing a deal can ruin {pos} whole week.",
+"{P} trust{s} people who admit their mistakes and almost no one else.",
+"{P} perk{s} up the moment anyone pays {obj} attention.",
+"Envy is the feeling {p} like{s} least and feel{s} most.",
+"{P} {is} embarrassed to be seen struggling.",
+"Generosity makes {obj} feel powerful, which {p} find{s} a little troubling.",
+"{P} {has} a long memory for kindness and a longer one for slights.",
+"Loneliness makes {obj} talkative; contentment makes {obj} quiet.",
+"{P} {is} superstitious about money and keep{s} odd rituals around it.",
+"Being needed is the closest thing {p} know{s} to feeling safe.",
+"{P} would rather be respected than liked, most days.",
+"{P} panic{s} a little whenever {pos} savings dip.",
+"Public praise makes {obj} glow for days.",
+"{P} take{s} unanswered messages personally, every single time.",
+"Fairness matters to {obj} more than winning.",
+"{P} secretly enjoy{s} other people's drama.",
+"Rivalry brings out the best and worst in {obj}.",
+"{P} {is} more fragile than {pos} confidence suggests.",
+"{P} feel{s} guilty when {p} {has} more than the people around {obj}.",
+"A single kind word can buy {pos} loyalty for months.",
+]
 PAST = [
 "grew up above a laundromat in a family of seven and learned early that nothing is free",
 "inherited a small fortune at nineteen and lost all of it by twenty-three",
@@ -216,9 +268,14 @@ for i in range(1, N+1):
     age = rng.randint(19, 81)
     occ = rng.choice(OCCUPATIONS)
     traits = pick_traits()
-    personality = pers_cycle[(i-1) % len(pers_cycle)].format(n=f)
-    if (i-1) // len(pers_cycle) % 2 == 1:
-        personality = rng.choice(PERSONALITY).format(n=f)
+    they = p == "they"
+    kw = dict(p=p, P=P, obj=o, pos=pos, self=self_, s="" if they else "s", es="" if they else "es",
+              has="have" if they else "has", **{"is": "are" if they else "is"})
+    personality = pers_cycle[(i-1) % len(pers_cycle)].format(n=f) + " " + rng.choice(INNER).format(**kw)
+    personality = re.sub(r"\bthemself\b", self_, personality)
+    personality = re.sub(r"\bthem\b", o, personality)
+    personality = re.sub(r"\btheir\b", pos, personality)
+    personality = personality.replace("they aren't", f"{p} {'aren' if they else 'isn'}'t").replace("how they are", f"how {p} {kw['is']}")
     past = past_cycle[(i-1) % len(past_cycle)] if i <= len(past_cycle) else rng.choice(PAST)
     turn = rng.sample(TURN, 2)
     they = p == "they"
