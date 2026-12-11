@@ -168,7 +168,7 @@ export default function HappeningNow({
   const name = (id: Id): ReactNode => {
     const a = get(id);
     return (
-      <Link key={String(id)} href={`/agent/${id}`} className="font-semibold text-stone-900 hover:underline">
+      <Link key={String(id)} href={`/agent/${id}?tab=chirps`} className="font-semibold text-fuchsia-800 underline decoration-fuchsia-300 underline-offset-2 hover:decoration-fuchsia-800">
         {a?.name ?? `#${id}`}
       </Link>
     );
@@ -206,7 +206,7 @@ export default function HappeningNow({
             <li key={m.key} className="feed-in flex items-start gap-3 px-4 py-4 sm:px-5">
               <div className="flex shrink-0 -space-x-2 pt-0.5">
                 {m.who.slice(0, 3).map((id) => (
-                  <Link key={String(id)} href={`/agent/${id}`} title={get(id)?.name}>
+                  <Link key={String(id)} href={`/agent/${id}?tab=chirps`} title={get(id)?.name}>
                     <Avatar a={get(id)} size={34} />
                   </Link>
                 ))}
