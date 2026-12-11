@@ -30,7 +30,7 @@ begin
   select h.id into v_open from hunts h join hunt_members m on m.hunt_id = h.id where m.agent_id = p_agent and h.status = 'open' limit 1;
   if t = 'start_hunt' then
     if v_open is not null then raise exception 'already_in_open_hunt: %', v_open; end if;
-    insert into hunts(opener, opened_tick, closes_tick) values (p_agent, v_tick, v_tick + 2) returning * into v_h;
+    insert into hunts(opener, opened_tick, closes_tick) values (p_agent, v_tick, v_tick + 6) returning * into v_h;
     insert into hunt_members(hunt_id, agent_id) values (v_h.id, p_agent);
     insert into events(agent_id, kind, text, data) values (p_agent, 'hunt', me.name || ' opened hunt ' || v_h.id || '.', jsonb_build_object('hunt_id', v_h.id));
   elsif t = 'join_hunt' then
