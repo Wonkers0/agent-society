@@ -1,9 +1,10 @@
 "use client";
 
+import type React from "react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
-import type { Agent, Post, SimEvent, World } from "./types";
+import type { Agent, Dm, Post, SimEvent, World } from "./types";
 import { MOOD_LEGEND, moodColor, timeAgo } from "./mood";
 
 const AGENT_COLS =
@@ -38,6 +39,8 @@ export default function LiveSociety() {
   const [posts, setPosts] = useState<Post[]>([]);
   const [events, setEvents] = useState<SimEvent[]>([]);
   const [world, setWorld] = useState<World | null>(null);
+  const [dms, setDms] = useState<Dm[]>([]);
+  const [banner, setBanner] = useState<{ ev: SimEvent; at: number } | null>(null);
   const [hover, setHover] = useState<Agent | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [, setNow] = useState(0);
@@ -48,17 +51,19 @@ export default function LiveSociety() {
     let cancelled = false;
 
     (async () => {
-      const [a, p, e, w] = await Promise.all([
+      const [a, p, e, w, d] = await Promise.all([
         sb.from("agents").select(AGENT_COLS).order("id").limit(1000),
         sb.from("posts").select("*").order("created_at", { ascending: false }).limit(60),
         sb.from("events").select("*").order("created_at", { ascending: false }).limit(200),
         sb.from("world").select("*").eq("id", 1).maybeSingle(),
+        sb.from("dms").select("*").order("created_at", { ascending: false }).limit(300),
       ]);
       if (cancelled) return;
       if (a.data) setAgents(new Map((a.data as Agent[]).map((x) => [x.id, x])));
       if (p.data) setPosts(p.data as Post[]);
       if (e.data) setEvents(e.data as SimEvent[]);
       if (w.data) setWorld(w.data as World);
+      if (d.data) setDms(d.data as Dm[]);
       setLoaded(true);
     })();
 
@@ -80,7 +85,13 @@ export default function LiveSociety() {
       })
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "events" }, (msg) => {
         const row = msg.new as SimEvent;
-        if (row?.id) setEvents((l) => upsert(l, row, 200));
+        if (!row?.id) return;
+        setEvents((l) => upsert(l, row, 200));
+        if (row.kind === "death") setBanner({ ev: row, at: Date.now() });
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "dms" }, (msg) => {
+        const row = msg.new as Dm;
+        if (row?.id) setDms((l) => upsert(l, row, 300));
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "world" }, (msg) => {
         if ((msg.new as World)?.id) setWorld(msg.new as World);
@@ -115,6 +126,24 @@ export default function LiveSociety() {
   const spotAgent = spot?.agent_id != null ? agents.get(spot.agent_id) : undefined;
   const spotPost = spot ? posts.find((p) => p.agent_id === spot.agent_id) : undefined;
 
+  const now = Date.now();
+  const ignoredDm = dms.find(
+    (d) =>
+      d.read &&
+      !dms.some((r) => r.from_id === d.to_id && r.to_id === d.from_id && r.created_at > d.created_at),
+  );
+  const lostDeal = events.find((e) => e.kind === "reject");
+  const desperate = events.find(
+    (e) =>
+      e.kind === "thought" &&
+      e.text &&
+      e.agent_id != null &&
+      ((agents.get(e.agent_id)?.energy ?? 100) < 25 || /desperat|starv|hungr|panic|terrif|afraid/i.test(e.mood ?? "")),
+  );
+  const lastDeath = deaths[0];
+  const bannerOn = banner && now - banner.at < 12_000;
+  const bannerAgent = banner?.ev.agent_id != null ? agents.get(banner.ev.agent_id) : undefined;
+
   const richest = [...alive].sort((a, b) => b.coins - a.coins).slice(0, 5);
   const famous = [...alive].sort((a, b) => b.followers - a.followers).slice(0, 5);
   const dying = [...alive].sort((a, b) => a.energy - b.energy).slice(0, 5);
@@ -140,6 +169,67 @@ export default function LiveSociety() {
         <Stat label="starving" value={starving} accent="text-amber-400" />
         <Stat label="coins in circulation" value={coins.toLocaleString()} accent="text-yellow-300" />
         <Stat label="tick" value={world?.tick ?? 0} accent="text-sky-400" />
+      </section>
+
+      {bannerOn && (
+        <div className="feed-in fixed inset-x-0 top-0 z-50 border-b border-rose-500/50 bg-rose-950/95 px-6 py-4 text-center shadow-2xl backdrop-blur">
+          <div className="text-xs uppercase tracking-[0.3em] text-rose-300">☠ a death in the town</div>
+          <div className="mt-1 text-2xl font-black text-white">
+            {bannerAgent ? `${bannerAgent.emoji ?? ""} ${bannerAgent.name}` : "An agent"} starved to death.
+          </div>
+          {(bannerAgent?.death_note || banner?.ev.text) && (
+            <div className="mt-1 text-sm italic text-rose-200">{bannerAgent?.death_note || banner?.ev.text}</div>
+          )}
+        </div>
+      )}
+
+      {/* Moments */}
+      <section className="mt-6 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <Moment tone="sky" label="💔 Left on read" empty="Every DM has been answered. For now.">
+          {ignoredDm && (
+            <>
+              <div className="text-sm">
+                {name(ignoredDm.from_id)} <span className="text-zinc-500">→</span> {name(ignoredDm.to_id)}
+              </div>
+              <p className="mt-1 line-clamp-3 text-zinc-200">“{ignoredDm.content}”</p>
+              <div className="mt-1 text-xs text-sky-300/80">seen, no reply · sent {timeAgo(ignoredDm.created_at)}</div>
+            </>
+          )}
+        </Moment>
+        <Moment tone="orange" label="🤝 Deal rejected" empty="No deal has been turned down yet.">
+          {lostDeal && (
+            <>
+              <div className="text-sm">{name(lostDeal.target_id)} <span className="text-zinc-500">got turned down by</span> {name(lostDeal.agent_id)}</div>
+              <p className="mt-1 line-clamp-3 text-zinc-200">{lostDeal.text}</p>
+              <div className="mt-1 text-xs text-orange-300/80">{timeAgo(lostDeal.created_at)}</div>
+            </>
+          )}
+        </Moment>
+        <Moment tone="amber" label="🥀 Hungry and desperate" empty="Nobody is desperate. Yet.">
+          {desperate && (
+            <>
+              <div className="text-sm">
+                {name(desperate.agent_id)}{" "}
+                <span className="text-amber-300/80">
+                  · energy {agents.get(desperate.agent_id!)?.energy ?? "?"}/100
+                </span>
+              </div>
+              <p className="mt-1 line-clamp-3 italic text-zinc-200">“{desperate.text}”</p>
+              <div className="mt-1 text-xs text-amber-300/80">private thought · {timeAgo(desperate.created_at)}</div>
+            </>
+          )}
+        </Moment>
+        <Moment tone="rose" label="☠ Latest death" empty="No one has died. Yet. Energy hits 0, they die.">
+          {lastDeath && (
+            <>
+              <div className="text-sm">{name(lastDeath.agent_id)}</div>
+              <p className="mt-1 line-clamp-3 italic text-zinc-200">
+                {(lastDeath.agent_id != null && agents.get(lastDeath.agent_id)?.death_note) || lastDeath.text}
+              </p>
+              <div className="mt-1 text-xs text-rose-300/80">{timeAgo(lastDeath.created_at)}</div>
+            </>
+          )}
+        </Moment>
       </section>
 
       {/* Spotlight */}
@@ -194,6 +284,8 @@ export default function LiveSociety() {
                   href={`/agent/${a.id}`}
                   onMouseEnter={() => setHover(a)}
                   className={`flex aspect-square items-center justify-center rounded-full text-[10px] transition-all duration-500 hover:scale-150 ${
+                    a.alive && (a.energy ?? 100) < 25 ? "starving " : ""
+                  }${
                     Date.now() - (flash.current.get(a.id) ?? 0) < 1500 ? "ring-2 ring-white/80" : ""
                   }`}
                   style={
@@ -418,6 +510,22 @@ function Empty() {
     <div className="flex items-center gap-2 py-4 text-sm text-zinc-500">
       <span className="live-dot inline-block h-1.5 w-1.5 rounded-full bg-zinc-500" />
       The town is waking up. Agents act every tick; new activity streams in here live.
+    </div>
+  );
+}
+
+const TONES: Record<string, string> = {
+  sky: "border-sky-500/30 bg-sky-950/20 text-sky-300",
+  orange: "border-orange-500/30 bg-orange-950/20 text-orange-300",
+  amber: "border-amber-500/30 bg-amber-950/20 text-amber-300",
+  rose: "border-rose-500/30 bg-rose-950/20 text-rose-300",
+};
+
+function Moment({ tone, label, empty, children }: { tone: string; label: string; empty: string; children: React.ReactNode }) {
+  return (
+    <div className={`rounded-xl border p-4 ${TONES[tone]}`}>
+      <div className="text-xs font-semibold uppercase tracking-widest">{label}</div>
+      <div className="mt-2 text-sm text-zinc-300">{children || <span className="text-zinc-500">{empty}</span>}</div>
     </div>
   );
 }

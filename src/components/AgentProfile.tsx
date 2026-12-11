@@ -89,7 +89,9 @@ export default function AgentProfile({ id }: { id: string }) {
   const thoughts = events.filter((e) => e.kind === "thought" && String(e.agent_id) === id);
   const actions = events.filter((e) => e.kind !== "thought");
   const sent = dms.filter((d) => String(d.from_id) === id);
-  const ignored = sent.filter((d) => !d.read).length;
+  const ignored = sent.filter(
+    (d) => d.read && !dms.some((r) => r.from_id === d.to_id && r.to_id === d.from_id && r.created_at > d.created_at),
+  ).length;
 
   return (
     <main className="mx-auto max-w-6xl px-4 pb-16 pt-8">
