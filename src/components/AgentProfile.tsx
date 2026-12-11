@@ -22,6 +22,11 @@ export default function AgentProfile({ id }: { id: string }) {
   const [peer, setPeer] = useState<string | null>(null);
 
   useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("tab");
+    if (t === "chirps" || t === "thoughts" || t === "dms" || t === "life") setTab(t);
+  }, []);
+
+  useEffect(() => {
     const sb = supabaseBrowser();
     (async () => {
       const [a, p, d, e, all] = await Promise.all([
