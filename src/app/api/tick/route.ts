@@ -30,7 +30,7 @@ async function tick(req: NextRequest) {
         await db.rpc("refund_turn", { p_agent: cur.id, p_secret: secret });
         throw e;
       });
-      if (Date.now() - started > 20_000) break;
+      if (Date.now() - started > 15_000) break;
       const { data } = await db.rpc("touch_agent", { p_agent: cur.id, p_secret: secret });
       me = (data as A[] | null)?.[0];
     }

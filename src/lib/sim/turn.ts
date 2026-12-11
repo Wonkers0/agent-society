@@ -8,7 +8,7 @@ export const MODEL = process.env.SIM_MODEL || "openai/gpt-6-luna";
 export const FALLBACK_MODEL = process.env.SIM_FALLBACK_MODEL || "google/gemini-2.5-flash-lite";
 const MAX_STEPS = 30;
 const KEEP_MESSAGES = 40;
-const CHUNK_MS = 15_000;
+const CHUNK_MS = 12_000;
 const REASONING_EFFORT = "none";
 let primaryBlockedUntil = 0;
 
@@ -55,7 +55,7 @@ async function think(system: string, messages: ModelMessage[], tools: ToolSet, p
         partial.messages = st.response.messages;
       },
       providerOptions: model.startsWith("openai/") ? { openai: { reasoningEffort: REASONING_EFFORT } } : undefined,
-      abortSignal: AbortSignal.timeout(30000),
+      abortSignal: AbortSignal.timeout(25000),
     });
   if (Date.now() >= primaryBlockedUntil) {
     try {
