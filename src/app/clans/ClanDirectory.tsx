@@ -120,7 +120,10 @@ export default function ClanDirectory({ clanId, initialClans, initialLinked, ini
               <button type="button" onClick={() => setSelected(clan.id)} aria-pressed={active?.id === clan.id}
                 className={`flex w-full items-baseline gap-2 px-4 py-2.5 text-left text-sm hover:bg-stone-50 aria-pressed:bg-stone-100 aria-pressed:font-semibold`}>
                 <span className="shrink-0 font-mono text-xs text-stone-500">#{clan.id}</span>
-                <span className="min-w-0 break-words">{clan.name}</span>
+                <span className="min-w-0">
+                  <span className="block break-words">{clan.name}</span>
+                  <span className="block text-xs font-normal text-stone-600">{clan.member_count} {clan.member_count === 1 ? "member" : "members"} · {clan.message_count} msgs</span>
+                </span>
               </button>
             </li>
           ))}
