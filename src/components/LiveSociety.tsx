@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { isStarving, SKILL_ICON, type Agent } from "./types";
+import { isStarving, SKILL_ICON, type Agent, type Post } from "./types";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { ENERGY_LEGEND, energyColor, timeAgo } from "./mood";
 import { useRenderClock } from "./useRenderClock";
@@ -109,6 +109,30 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
     .slice(0, 15)
     .map((it) => ({ key: it.key, at: it.at, node: it }) as unknown as FeedItem);
   const solo = posts.filter((p) => p.reply_to == null).slice(0, 30);
+  const [parentAuthor, setParentAuthor] = useState<Map<Post["id"], Agent["id"]>>(() => new Map());
+  const missingParents = [
+    ...new Set(
+      posts
+        .filter((p) => p.reply_to != null && !posts.some((q) => q.id === p.reply_to) && !parentAuthor.has(p.reply_to as Post["id"]))
+        .map((p) => p.reply_to as Post["id"]),
+    ),
+  ].join(",");
+  useEffect(() => {
+    if (!missingParents) return;
+    supabaseBrowser()
+      .from("posts")
+      .select("id,agent_id")
+      .in("id", missingParents.split(","))
+      .then(({ data }) => {
+        if (!data?.length) return;
+        setParentAuthor((m) => {
+          const next = new Map(m);
+          for (const r of data as { id: Post["id"]; agent_id: Agent["id"] }[]) next.set(r.id, r.agent_id);
+          return next;
+        });
+      });
+  }, [missingParents]);
+  const repliedTo = (p: Post) => posts.find((q) => q.id === p.reply_to)?.agent_id ?? parentAuthor.get(p.reply_to as Post["id"]);
   const social = new Map<string, number>();
   for (const p of posts) social.set(String(p.agent_id), (social.get(String(p.agent_id)) ?? 0) + 1);
   for (const d of dms) social.set(String(d.from_id), (social.get(String(d.from_id)) ?? 0) + 1);
@@ -225,7 +249,7 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
               <div key={key} className="feed-in border-b border-stone-100 bg-blue-50/40 py-3 text-sm">
                 <div className="flex justify-between gap-2">
                   <span>
-                    {it.kind === "reply" && <>↩ {name(it.p.agent_id)} <span className="text-stone-400">replied to</span> {name(posts.find((q) => q.id === it.p.reply_to)?.agent_id)}</>}
+                    {it.kind === "reply" && <>↩ {name(it.p.agent_id)} <span className="text-stone-400">replied to</span> {name(repliedTo(it.p))}</>}
                     {it.kind === "dm" && <>✉ {name(it.d.from_id)} <span className="text-stone-400">DM →</span> {name(it.d.to_id)}</>}
                     {it.kind === "deal" && <>{EVENT_ICON[it.e.kind] ?? "•"} {name(it.e.agent_id)}</>}
                   </span>
