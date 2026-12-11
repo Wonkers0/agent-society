@@ -11,7 +11,7 @@ import { Avatar } from "./Chirp";
 import { Label } from "./Shell";
 import LatestWake from "./LatestWake";
 import type { SocietyInitial } from "@/lib/society-server";
-import FoodBook from "./FoodBook";
+import EconomyPanel from "./EconomyPanel";
 
 export const EVENT_ICON: Record<string, string> = {
   death: "☠",
@@ -505,7 +505,7 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
           </div>
         </div>
         <div className="border-t border-stone-200 p-4 sm:p-6 lg:border-l lg:border-t-0">
-          {!skills && <FoodBook agents={agents} />}
+          <EconomyPanel agents={agents} />
           <Label>Deals on the floor</Label>
           <ul className="mt-3 space-y-2 text-sm">
             {marketEvents.length === 0 && <li className="text-stone-400">No sales yet.</li>}

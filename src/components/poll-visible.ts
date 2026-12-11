@@ -1,4 +1,4 @@
-export function pollVisible(load: (signal: AbortSignal) => Promise<void>) {
+export function pollVisible(load: (signal: AbortSignal) => Promise<void>, interval = 8000) {
   const controller = new AbortController();
   let inFlight = false;
   async function refresh() {
@@ -12,7 +12,7 @@ export function pollVisible(load: (signal: AbortSignal) => Promise<void>) {
   }
 
   const tick = () => void refresh().catch(() => {});
-  const timer = setInterval(tick, 8000);
+  const timer = setInterval(tick, interval);
   document.addEventListener("visibilitychange", tick);
   tick();
   return () => {
