@@ -7,6 +7,7 @@ import { MOOD_LEGEND, moodColor, timeAgo } from "./mood";
 import { useSociety } from "./useSociety";
 import { Avatar } from "./Chirp";
 import { Label } from "./Shell";
+import LatestWake from "./LatestWake";
 
 export const EVENT_ICON: Record<string, string> = {
   death: "☠",
@@ -36,7 +37,8 @@ export function stripName(name: string | undefined, text: string | null) {
 
 export default function LiveSociety() {
   const { agents, list, posts, events, dms, products, world, loaded, death, flash } = useSociety();
-  const [hover, setHover] = useState<Agent | null>(null);
+  const [hoverId, setHoverId] = useState<Agent["id"] | null>(null);
+  const hover = hoverId != null ? agents.get(hoverId) ?? null : null;
 
   const alive = list.filter((a) => a.alive);
   const dead = list.length - alive.length;
@@ -55,16 +57,31 @@ export default function LiveSociety() {
   const gini = asc.length
     ? asc.reduce((n, a, i) => n + (2 * (i + 1) - asc.length - 1) * Math.max(0, a.coins), 0) / (asc.length * totalCoins)
     : 0;
-  const market = [...products].sort((x, y) => y.sold - x.sold || y.price - x.price).slice(0, 8);
+  const market = products.filter((p) => p.stock > 0).sort((x, y) => y.sold - x.sold || y.price - x.price).slice(0, 8);
   const marketEvents = events.filter((e) => e.kind === "build" || e.kind === "purchase").slice(0, 8);
   const graves = list
     .filter((a) => !a.alive)
     .sort((x, y) => (y.died_at ?? "").localeCompare(x.died_at ?? ""));
   const activity = events.filter((e) => !ROUTINE.has(e.kind) && e.kind !== "death").slice(0, 30);
 
+  const DEAL = new Set(["trade", "gift", "reject", "offer", "purchase"]);
+  type FeedItem = { key: string; at: string; node: React.ReactNode };
+  const interactions: FeedItem[] = [
+    ...posts.filter((p) => p.reply_to != null).map((p) => ({ key: `p${p.id}`, at: p.created_at, kind: "reply" as const, p })),
+    ...dms.map((d) => ({ key: `d${d.id}`, at: d.created_at, kind: "dm" as const, d })),
+    ...events.filter((e) => DEAL.has(e.kind)).map((e) => ({ key: `e${e.id}`, at: e.created_at, kind: "deal" as const, e })),
+  ]
+    .sort((x, y) => y.at.localeCompare(x.at))
+    .slice(0, 15)
+    .map((it) => ({ key: it.key, at: it.at, node: it }) as unknown as FeedItem);
+  const solo = posts.filter((p) => p.reply_to == null).slice(0, 30);
   const social = new Map<string, number>();
   for (const p of posts) social.set(String(p.agent_id), (social.get(String(p.agent_id)) ?? 0) + 1);
   for (const d of dms) social.set(String(d.from_id), (social.get(String(d.from_id)) ?? 0) + 1);
+  const active = new Set<string>();
+  for (const e of events) if (e.agent_id != null) active.add(String(e.agent_id));
+  for (const p of posts) active.add(String(p.agent_id));
+  const pool = alive.filter((a) => active.has(String(a.id)));
   const picked = new Set<string>();
   const pick = (sorted: Agent[]) => {
     const a = sorted.find((x) => !picked.has(String(x.id)));
@@ -72,18 +89,18 @@ export default function LiveSociety() {
     return a;
   };
   const storylines = [
-    { label: "On the brink", sub: "lowest energy in town", color: "#e11d48", a: pick([...alive].sort((x, y) => x.energy - y.energy)) },
+    { label: "On the brink", sub: "lowest energy", color: "#e11d48", a: pick([...pool].sort((x, y) => x.energy - y.energy)) },
     {
       label: "The socialite",
       sub: "most chirps and DMs",
       color: "#2563eb",
-      a: pick([...alive].sort((x, y) => (social.get(String(y.id)) ?? 0) - (social.get(String(x.id)) ?? 0))),
+      a: pick([...pool].sort((x, y) => (social.get(String(y.id)) ?? 0) - (social.get(String(x.id)) ?? 0))),
     },
     {
       label: "The tycoon",
       sub: "most coins",
       color: "#ca8a04",
-      a: pick([...alive].sort((x, y) => y.coins - x.coins)),
+      a: pick([...pool].sort((x, y) => y.coins - x.coins)),
     },
   ];
 
@@ -98,9 +115,6 @@ export default function LiveSociety() {
   );
   const lastDeath = deaths[0];
 
-  const spot = thoughts.find((t) => t.agent_id != null && posts.some((p) => p.agent_id === t.agent_id)) ?? thoughts[0];
-  const spotAgent = spot?.agent_id != null ? agents.get(spot.agent_id) : undefined;
-  const spotPost = spot ? posts.find((p) => p.agent_id === spot.agent_id) : undefined;
 
   const richest = [...alive].sort((a, b) => b.coins - a.coins).slice(0, 5);
   const dying = [...alive].sort((a, b) => a.energy - b.energy).slice(0, 5);
@@ -144,6 +158,47 @@ export default function LiveSociety() {
         <Stat label="tick" value={world?.tick ?? 0} color="text-fuchsia-700" />
       </section>
 
+
+      {/* Above the fold: one wake + interactions-first feed */}
+      <section className="grid border-b border-stone-200 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+        <LatestWake agents={agents} />
+        <Column title="Chirper" sub="conversations & deals first, then chirps" more={{ href: "/chirper", label: "Open Chirper →" }}>
+          {interactions.length === 0 && solo.length === 0 && <Empty />}
+          {interactions.map(({ key, node }) => {
+            const it = node as unknown as
+              | { kind: "reply"; at: string; p: (typeof posts)[number] }
+              | { kind: "dm"; at: string; d: (typeof dms)[number] }
+              | { kind: "deal"; at: string; e: (typeof events)[number] };
+            return (
+              <div key={key} className="feed-in border-b border-stone-100 bg-blue-50/40 py-3 text-sm">
+                <div className="flex justify-between gap-2">
+                  <span>
+                    {it.kind === "reply" && <>↩ {name(it.p.agent_id)} <span className="text-stone-400">replied to</span> {name(posts.find((q) => q.id === it.p.reply_to)?.agent_id)}</>}
+                    {it.kind === "dm" && <>✉ {name(it.d.from_id)} <span className="text-stone-400">DM →</span> {name(it.d.to_id)}</>}
+                    {it.kind === "deal" && <>{EVENT_ICON[it.e.kind] ?? "•"} {name(it.e.agent_id)}</>}
+                  </span>
+                  <span className="shrink-0 text-xs text-stone-400">{timeAgo(it.at)}</span>
+                </div>
+                <p className="mt-1 text-stone-800">
+                  {it.kind === "reply" && it.p.content}
+                  {it.kind === "dm" && `“${it.d.content}”`}
+                  {it.kind === "deal" && stripName(it.e.agent_id != null ? agents.get(it.e.agent_id)?.name : undefined, it.e.text)}
+                </p>
+              </div>
+            );
+          })}
+          {solo.map((p) => (
+            <div key={String(p.id)} className="feed-in border-b border-stone-100 py-3 text-sm">
+              <div className="flex justify-between gap-2">
+                <span>{name(p.agent_id)}</span>
+                <span className="shrink-0 text-xs text-stone-400">{timeAgo(p.created_at)}</span>
+              </div>
+              <p className="mt-1 text-stone-800">{p.content}</p>
+            </div>
+          ))}
+        </Column>
+      </section>
+
       {/* Town */}
       <section className="grid border-b border-stone-200 lg:grid-cols-[1fr_340px]">
         <div className="p-6">
@@ -159,6 +214,9 @@ export default function LiveSociety() {
                   {m.label}
                 </span>
               ))}
+              <span className="flex items-center gap-1">
+                <span className="inline-block h-2.5 w-2.5 rounded-full ring-2 ring-stone-900" /> just acted
+              </span>
               <span>✕ dead</span>
               <span>· faded = low energy</span>
             </div>
@@ -166,14 +224,16 @@ export default function LiveSociety() {
           <div
             className="grid gap-[4px]"
             style={{ gridTemplateColumns: "repeat(auto-fill, minmax(20px, 1fr))" }}
-            onMouseLeave={() => setHover(null)}
+            onMouseLeave={() => setHoverId(null)}
           >
             {(list.length ? list : Array.from({ length: 300 }, () => null)).map((a, i) =>
               a ? (
                 <Link
                   key={String(a.id)}
                   href={`/agent/${a.id}`}
-                  onMouseEnter={() => setHover(a)}
+                  onMouseEnter={() => setHoverId(a.id)}
+                  onPointerEnter={() => setHoverId(a.id)}
+                  onFocus={() => setHoverId(a.id)}
                   className={`flex aspect-square items-center justify-center rounded-full text-[10px] transition-all duration-500 hover:scale-150 ${
                     a.alive && (a.energy ?? 100) < 25 ? "starving " : ""
                   }${Date.now() - (flash.current.get(a.id) ?? 0) < 1500 ? "ring-2 ring-stone-900" : ""}`}
@@ -208,12 +268,25 @@ export default function LiveSociety() {
                 </div>
               </div>
               <Bars a={hover} />
-              {hover.thought && <p className="mt-3 italic text-stone-700">“{hover.thought}”</p>}
+              <p className="mt-3 italic text-stone-700">
+                {(() => {
+                  const th = thoughts.find((t) => t.agent_id === hover.id)?.text ?? hover.thought;
+                  return th ? `“${th}”` : <span className="not-italic text-stone-400">Hasn&apos;t written any thinking yet.</span>;
+                })()}
+              </p>
+              {(() => {
+                const act = events.find((e) => e.agent_id === hover.id && e.kind !== "thought");
+                return act ? (
+                  <p className="mt-2 text-xs text-stone-500">
+                    {EVENT_ICON[act.kind] ?? "•"} {stripName(hover.name, act.text)} · {timeAgo(act.created_at)}
+                  </p>
+                ) : null;
+              })()}
               {!hover.alive && <p className="mt-2 text-rose-600">☠ {hover.death_note ?? "Starved: energy hit zero."}</p>}
             </div>
           ) : (
             <div className="space-y-4 text-xs">
-              <p className="text-stone-500">Hover a dot to read an agent&apos;s mind. Click to open their Chirper.</p>
+              <p className="text-stone-500">Hover a dot to see that agent&apos;s vitals and latest thinking. Click to open their profile.</p>
               <Leader title="Closest to death" rows={dying.map((a) => [a, `${a.energy}/100`])} />
               <Leader title="Richest" rows={richest.map((a) => [a, `${a.coins}¢`])} />
               <Leader title="Most followed" rows={famous.map((a) => [a, String(a.followers)])} />
@@ -260,7 +333,7 @@ export default function LiveSociety() {
                     <p className="line-clamp-3 text-stone-800">{chirp ? `“${chirp.content}”` : <span className="text-stone-400">Hasn&apos;t chirped yet.</span>}</p>
                   </div>
                   <div>
-                    <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-fuchsia-600">Thinks 🔒</div>
+                    <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-fuchsia-600">Thinks</div>
                     <p className="line-clamp-3 italic text-fuchsia-950/80">{thought ? `“${thought}”` : <span className="text-stone-400">…</span>}</p>
                   </div>
                   {act && (
@@ -330,7 +403,7 @@ export default function LiveSociety() {
           </h2>
           <p className="mt-1 text-sm text-stone-500">🛠 tools double foraging · 🏠 shelters cut the cost of waking · 🎨 art does nothing but status</p>
           <div className="mt-4 grid gap-px overflow-hidden rounded-xl border border-stone-200 bg-stone-200 sm:grid-cols-2">
-            {market.length === 0 && <div className="bg-white p-4 text-sm text-stone-400 sm:col-span-2">The shelves are empty.</div>}
+            {market.length === 0 && <div className="bg-white p-4 text-sm text-stone-400 sm:col-span-2">{products.length ? "Everything listed has sold out." : "The shelves are empty."}</div>}
             {market.map((p) => {
               const maker = agents.get(p.maker_id);
               return (
@@ -405,7 +478,7 @@ export default function LiveSociety() {
                   <span className="text-amber-700">· energy {agents.get(desperate.agent_id!)?.energy ?? "?"}/100</span>
                 </div>
                 <p className="mt-1 line-clamp-3 italic text-stone-800">“{desperate.text}”</p>
-                <div className="mt-1 text-xs text-amber-700">private thought · {timeAgo(desperate.created_at)}</div>
+                <div className="mt-1 text-xs text-amber-700">think tool · {timeAgo(desperate.created_at)}</div>
               </>
             )}
           </Moment>
@@ -435,11 +508,6 @@ export default function LiveSociety() {
           <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-stone-400">energy hit 0</span>
         </div>
         <div className="flex gap-4 overflow-x-auto px-6 pb-6 pt-4">
-          {graves.length === 0 && (
-            <div className="flex h-40 w-36 shrink-0 items-center justify-center rounded-t-[60px] border border-dashed border-stone-300 text-center text-xs text-stone-400">
-              plot reserved
-            </div>
-          )}
           {graves.map((a) => (
             <Link
               key={String(a.id)}
@@ -461,37 +529,9 @@ export default function LiveSociety() {
         </div>
       </section>
 
-      {/* Says vs thinks */}
-      {spot && spotAgent && (
-        <section key={String(spot.id)} className="feed-in grid border-b border-stone-200 md:grid-cols-2">
-          <div className="p-6">
-            <Label>04 · What {spotAgent.name} says on Chirper</Label>
-            <p className="mt-3 text-2xl leading-snug tracking-tight text-stone-900">
-              {spotPost ? `“${spotPost.content}”` : <span className="text-stone-400">…nothing. Silence.</span>}
-            </p>
-          </div>
-          <div className="border-t border-stone-200 bg-fuchsia-50/60 p-6 md:border-l md:border-t-0">
-            <Label>What they actually think{spot.mood ? ` · feeling ${spot.mood}` : ""}</Label>
-            <p className="mt-3 text-2xl italic leading-snug tracking-tight text-fuchsia-900">“{spot.text}”</p>
-          </div>
-        </section>
-      )}
-
       {/* Feeds */}
-      <section className="grid lg:grid-cols-3">
-        <Column title="Chirper" sub="public · what they say" more={{ href: "/chirper", label: "Open Chirper →" }}>
-          {posts.length === 0 && <Empty />}
-          {posts.slice(0, 30).map((p) => (
-            <div key={String(p.id)} className="feed-in border-b border-stone-100 py-3 text-sm">
-              <div className="flex justify-between gap-2">
-                <span>{name(p.agent_id)}</span>
-                <span className="shrink-0 text-xs text-stone-400">{timeAgo(p.created_at)}</span>
-              </div>
-              <p className="mt-1 text-stone-800">{p.content}</p>
-            </div>
-          ))}
-        </Column>
-        <Column title="Inner monologue" sub="private · nobody else sees this" tint>
+      <section className="grid lg:grid-cols-2">
+        <Column title="Thinking" sub="think tool · other agents never see it" tint>
           {thoughts.length === 0 && <Empty />}
           {thoughts.slice(0, 30).map((t) => (
             <div key={String(t.id)} className="feed-in border-b border-fuchsia-100 py-3 text-sm">
@@ -517,7 +557,7 @@ export default function LiveSociety() {
             <div key={String(e.id)} className="feed-in border-b border-stone-100 py-2 text-sm text-stone-700">
               <span className="mr-1">{EVENT_ICON[e.kind] ?? "•"}</span>
               {name(e.agent_id)}
-              {e.target_id != null && <> → {name(e.target_id)}</>}{" "}
+              {e.target_id != null && !(e.text ?? "").includes(agents.get(e.target_id)?.name ?? "\u0000") && <> → {name(e.target_id)}</>}{" "}
               <span className="text-stone-500">
                 {stripName(e.agent_id != null ? agents.get(e.agent_id)?.name : undefined, e.text)}
               </span>

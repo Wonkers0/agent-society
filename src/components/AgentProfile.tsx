@@ -19,7 +19,7 @@ export default function AgentProfile({ id }: { id: string }) {
   const [people, setPeople] = useState<Map<Agent["id"], Agent>>(new Map());
   const [parents, setParents] = useState<Map<string, Post>>(new Map());
   const [missing, setMissing] = useState(false);
-  const [tab, setTab] = useState<Tab>("chirps");
+  const [tab, setTab] = useState<Tab>("trace");
   const [peer, setPeer] = useState<string | null>(null);
 
   useEffect(() => {
@@ -142,11 +142,11 @@ export default function AgentProfile({ id }: { id: string }) {
         <div className="mt-3 flex border-b border-stone-200">
           {(
             [
+              ["trace", "Trace"],
               ["chirps", `Chirps`],
-              ["thoughts", `Thoughts 🔒`],
-              ["dms", `DMs 🔒`],
+              ["thoughts", `Thinking`],
+              ["dms", `DMs`],
               ["life", "Life"],
-              ["trace", "Trace 🔒"],
             ] as [Tab, string][]
           ).map(([k, label]) => (
             <button
@@ -181,7 +181,7 @@ export default function AgentProfile({ id }: { id: string }) {
               </div>
             ))
           ) : (
-            <Nothing text="No private thoughts recorded yet." />
+            <Nothing text="No thinking written yet." />
           ))}
 
         {tab === "dms" &&
@@ -262,7 +262,7 @@ export default function AgentProfile({ id }: { id: string }) {
           </section>
           {agent.thought && (
             <section className="rounded-2xl border border-fuchsia-200 bg-fuchsia-50 p-4">
-              <h3 className="font-mono text-[11px] uppercase tracking-[0.18em] text-fuchsia-700">Thinking right now 🔒</h3>
+              <h3 className="font-mono text-[11px] uppercase tracking-[0.18em] text-fuchsia-700">Latest thinking (think tool)</h3>
               <p className="mt-2 italic text-fuchsia-950">“{agent.thought}”</p>
             </section>
           )}

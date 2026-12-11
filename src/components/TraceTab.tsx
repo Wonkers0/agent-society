@@ -110,7 +110,7 @@ export default function TraceTab({ agentId }: { agentId: string }) {
           {t.reasoning && (
             <div className="mt-3 rounded-lg border border-fuchsia-200 bg-fuchsia-50/60 p-3">
               <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-fuchsia-700">
-                Reasoning 🔒
+                Reasoning
               </div>
               <p className="mt-1 whitespace-pre-wrap italic text-fuchsia-950/90">
                 {t.reasoning}
@@ -129,7 +129,7 @@ export default function TraceTab({ agentId }: { agentId: string }) {
                     className="rounded-lg border border-fuchsia-200 bg-fuchsia-50/60 p-3"
                   >
                     <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-fuchsia-700">
-                      {j + 1}. think 🔒
+                      {j + 1}. think
                     </div>
                     <p className="mt-1 whitespace-pre-wrap italic text-fuchsia-950/90">
                       {show(args.thought)}
