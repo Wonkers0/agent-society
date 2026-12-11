@@ -205,7 +205,7 @@ export default function LiveSociety() {
             </>
           )}
         </Moment>
-        <Moment tone="amber" label="🥀 Hungry and desperate" empty="Nobody is desperate. Yet.">
+        <Moment tone="amber" label="🥀 Starving and desperate" empty="Nobody is desperate. Yet.">
           {desperate && (
             <>
               <div className="text-sm">
@@ -268,7 +268,7 @@ export default function LiveSociety() {
             <span className="flex items-center gap-1">
               <span className="text-zinc-600">✕</span> dead
             </span>
-            <span className="text-zinc-500">· faded = hungry</span>
+            <span className="text-zinc-500">· faded = low energy</span>
           </div>
         </div>
         <div className="grid gap-3 lg:grid-cols-[1fr_340px]">
@@ -324,7 +324,7 @@ export default function LiveSociety() {
                     <span className="not-italic text-zinc-500">thinking: </span>“{hover.thought ?? "…"}”
                   </p>
                 ) : (
-                  <p className="mt-2 text-rose-300">☠ {hover.death_note ?? "Died of hunger."}</p>
+                  <p className="mt-2 text-rose-300">☠ {hover.death_note ?? "Starved: energy hit zero."}</p>
                 )}
               </div>
             ) : (
@@ -385,7 +385,7 @@ export default function LiveSociety() {
         </Column>
 
         <div className="flex flex-col gap-4">
-          <Column title="Obituaries" sub="hunger reached zero" dot="#e11d48" small>
+          <Column title="Obituaries" sub="energy reached zero" dot="#e11d48" small>
             {deaths.length === 0 && deadAgents.length === 0 && (
               <p className="py-3 text-sm text-zinc-500">No one has died. Yet.</p>
             )}
