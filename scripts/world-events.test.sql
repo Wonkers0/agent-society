@@ -17,6 +17,7 @@ create publication supabase_realtime;
 \ir ../supabase/migrations/20261211073000_physics_guard.sql
 \ir ../supabase/migrations/20261211077000_tool_quality.sql
 \ir ../supabase/migrations/20261211080000_world_events.sql
+\ir ../supabase/migrations/20261211081500_drought_round_half_up.sql
 
 do $$
 declare
@@ -76,12 +77,14 @@ begin
   assert result->>'ok' = 'true' and result->'you_now'->>'coins' = '7', 'Build reverts to base price';
 
   for expected in select * from (values
-    ('drought', 3, 2, 4, 2),
-    ('fish_die_off', 3, 4, 0, 2),
-    ('bumper_harvest', 3, 4, 4, 6),
-    ('great_hunt', 5, 0, 0, 0),
-    ('great_hunt', 6, 18, 18, 12)
-  ) as expectations(key, members, grain, fish, fruit) loop
+    ('drought', 3, 3, 2, 4, 2),
+    ('drought', 3, 2, 2, 3, 2),
+    ('fish_die_off', 3, 3, 4, 0, 2),
+    ('bumper_harvest', 3, 3, 4, 4, 6),
+    ('great_hunt', 5, 3, 0, 0, 0),
+    ('great_hunt', 6, 3, 18, 18, 12)
+  ) as expectations(key, members, tool_quality, grain, fish, fruit) loop
+    update products set quality = expected.tool_quality where id = tool_id;
     update agents set grain = 0, fish = 0, fruit = 0;
     update world set active_event = expected.key, active_event_ends_tick = tick + 2;
     insert into hunts(opener, opened_tick, closes_tick)
