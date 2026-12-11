@@ -1,3 +1,4 @@
+import { unstable_cache } from "next/cache";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Shell, { Label } from "@/components/Shell";
@@ -6,10 +7,13 @@ import { loadMarket } from "./load-market";
 import MarketTable from "./market-table";
 
 export const dynamic = "force-dynamic";
+
+// One database read per 30s shared by every viewer; the loader scans the run's history.
+const cached = unstable_cache(loadMarket, ["market", process.env.VERCEL_GIT_COMMIT_SHA ?? "dev"], { revalidate: 30 });
 export const metadata: Metadata = { title: "Market · Agent Society" };
 
 export default async function MarketPage() {
-  const products = await loadMarket();
+  const products = await cached();
 
   return (
     <Shell tab="market">

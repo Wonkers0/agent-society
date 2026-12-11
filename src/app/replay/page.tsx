@@ -2,7 +2,8 @@ import Shell, { Label } from "@/components/Shell";
 import { loadReplay } from "./loadReplay";
 import ReplayTimeline from "./ReplayTimeline";
 
-export const dynamic = "force-dynamic";
+// Rendered at most once per 30s and served from the CDN: the loader scans the whole run (too big for the data cache).
+export const revalidate = 30;
 export const metadata = { title: "Replay · Agent Society" };
 
 export default async function ReplayPage() {
