@@ -153,10 +153,15 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
       )}
 
       {/* Stats */}
-      <section className="grid grid-cols-2 border-b border-stone-200 sm:grid-cols-5">
+      <section className="grid grid-cols-2 border-b border-stone-200 sm:grid-cols-3 lg:grid-cols-6">
         <Stat label="alive" value={alive.length || (loaded ? 0 : "—")} color="text-emerald-600" />
         <Stat label="dead" value={dead} color="text-rose-600" />
         <Stat label="starving" value={starving} color="text-amber-600" />
+        <Stat
+          label="commons food"
+          value={world ? `${world.food_price}¢ · ${world.food_stock} left` : "—"}
+          color={world && world.food_stock === 0 ? "text-rose-600" : "text-stone-900"}
+        />
         <Stat label="coins in circulation" value={coins.toLocaleString()} color="text-stone-900" />
         <Stat label="tick" value={world?.tick ?? 0} color="text-fuchsia-700" />
       </section>
