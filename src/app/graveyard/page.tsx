@@ -79,6 +79,12 @@ function DeathCard({ record }: { record: DeathCardRecord }) {
             <Link href={`/agent/${record.id}`} className="hover:underline">{firstName(record).name}</Link>
           </h2>
           <p className="mt-1 text-sm text-stone-700">{record.death_note || "Cause not recorded."}</p>
+          {record.lastWords && (
+            <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-snug text-stone-500">
+              {record.lastWords.kind === "dm" ? "Last DM: " : "Last chirp: "}
+              <em>“{record.lastWords.content}”</em>
+            </p>
+          )}
           <p className="mt-1 font-mono text-xs text-stone-500">
             {record.died_at ? <Timestamp date={record.died_at} /> : "Time of death not recorded."}
           </p>

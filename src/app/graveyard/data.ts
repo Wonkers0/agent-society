@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { unstable_cache } from "next/cache";
+import { lastWords, type Message } from "./last-words";
 
 type DeathRecord = {
   id: number;
@@ -12,13 +13,17 @@ type DeathRecord = {
   traces: {
     steps: { tool?: string; result?: { ok?: boolean; error?: unknown; you_now?: { energy?: number } } | string | null }[] | null;
   }[];
-  posts: { id: number; content: string; created_at: string; reply_to: number | null }[];
+  posts: (Message & { id: number; reply_to: number | null })[];
+  sent_dms: Message[];
 };
 
 const PAGE_SIZE = 100;
 const version = process.env.VERCEL_GIT_COMMIT_SHA ?? "dev";
 type Death = Pick<DeathRecord, "id" | "created_at" | "died_at">;
-export type DeathCardRecord = Omit<DeathRecord, "traces"> & { history: ReturnType<typeof recentHistory> };
+export type DeathCardRecord = Omit<DeathRecord, "traces" | "sent_dms"> & {
+  history: ReturnType<typeof recentHistory>;
+  lastWords: ReturnType<typeof lastWords>;
+};
 
 function graveyardDb() {
   const signal = AbortSignal.timeout(5000);
@@ -61,20 +66,24 @@ export const loadGraveyard = unstable_cache(async () => {
 export const loadDeathCards = unstable_cache(async (ids: number[]): Promise<DeathCardRecord[]> => {
   if (!ids.length) return [];
   const { data, error } = await graveyardDb().from("agents")
-    .select("id,name,emoji,created_at,died_at,death_note,energy,traces(steps),posts(id,content,created_at,reply_to)")
+    .select("id,name,emoji,created_at,died_at,death_note,energy,traces(steps),posts(id,content,created_at,reply_to),sent_dms:dms!dms_from_id_fkey(content,created_at)")
     .in("id", ids)
     .order("id", { referencedTable: "traces", ascending: false })
     .limit(8, { referencedTable: "traces" })
+    .order("created_at", { referencedTable: "posts", ascending: false })
     .order("id", { referencedTable: "posts", ascending: false })
     .limit(3, { referencedTable: "posts" })
+    .order("created_at", { referencedTable: "sent_dms", ascending: false })
+    .order("id", { referencedTable: "sent_dms", ascending: false })
+    .limit(1, { referencedTable: "sent_dms" })
     .returns<DeathRecord[]>();
   if (error) throw error;
   const byId = new Map(data.map((record) => [record.id, record]));
   return ids.flatMap((id) => {
     const record = byId.get(id);
     if (!record) return [];
-    const { traces, ...card } = record;
-    return { ...card, history: recentHistory(traces) };
+    const { traces, sent_dms, ...card } = record;
+    return { ...card, history: recentHistory(traces), lastWords: lastWords(card.posts[0], sent_dms[0]) };
   });
 }, ["graveyard-records", version], { revalidate: 30 });
 
