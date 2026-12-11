@@ -21,6 +21,7 @@ export const EVENT_ICON: Record<string, string> = {
   offer: "🤝",
   trade: "💱",
   reject: "✋",
+  counter: "↩️",
   gift: "🎁",
   dm: "✉",
   follow: "➕",
@@ -68,7 +69,7 @@ export default function LiveSociety({ initial }: { initial?: SocietyInitial }) {
     .sort((x, y) => (y.died_at ?? "").localeCompare(x.died_at ?? ""));
   const activity = events.filter((e) => !ROUTINE.has(e.kind) && e.kind !== "death").slice(0, 30);
 
-  const DEAL = new Set(["trade", "gift", "reject", "offer", "purchase"]);
+  const DEAL = new Set(["trade", "gift", "reject", "counter", "offer", "purchase"]);
   type FeedItem = { key: string; at: string; node: React.ReactNode };
   const interactions: FeedItem[] = [
     ...posts.filter((p) => p.reply_to != null).map((p) => ({ key: `p${p.id}`, at: p.created_at, kind: "reply" as const, p })),

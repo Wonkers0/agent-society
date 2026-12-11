@@ -11,7 +11,7 @@ import { timeAgo } from "./mood";
 type Step = { tool?: string; name?: string; args?: Record<string, unknown> | null; result?: unknown };
 type Trace = { id: number | string; agent_id: number; tick?: number | null; steps?: Step[] | null; created_at: string };
 
-const SOCIAL = /^(post|reply|dm|offer|gift|accept|reject|trade)/;
+const SOCIAL = /^(post|reply|dm|offer|gift|accept|reject|counter|trade)/;
 const toolOf = (s: Step) => s.tool ?? s.name ?? "?";
 
 function score(t: Trace) {
