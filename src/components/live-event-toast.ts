@@ -13,6 +13,58 @@ export type EventToast = {
   text: string;
 };
 
+type ToastBatch = { toast: EventToast; count: number };
+export type VisibleToast = ToastBatch & { expiresAt: number };
+
+export const TOAST_INTERVAL_MS = 2_000;
+const DISPLAY_MS = 10_000;
+const RECENT_KEYS = 128;
+const summaries: Record<Kind, (count: number) => string> = {
+  "Death": (count) => `${count} agents died.`,
+  "Offer refused": (count) => `${count} offers were refused.`,
+  "Large trade": (count) => `${count} large trades settled.`,
+  "Large gift": (count) => `${count} large gifts were given.`,
+  "Sold out": (count) => `${count} sellouts.`,
+};
+
+export function createToastQueue() {
+  const pending = new Map<Kind, ToastBatch>();
+  const seen = new Set<string>();
+  return {
+    add(toast: EventToast | undefined) {
+      if (!toast || seen.has(toast.key)) return;
+      seen.add(toast.key);
+      if (seen.size > RECENT_KEYS) {
+        const oldest = seen.values().next().value;
+        if (oldest !== undefined) seen.delete(oldest);
+      }
+      const batch = pending.get(toast.kind);
+      pending.set(toast.kind, batch ? { toast: batch.toast, count: batch.count + 1 } : { toast, count: 1 });
+    },
+    take(): ToastBatch | undefined {
+      const first = pending.entries().next().value;
+      if (!first) return;
+      const [kind, batch] = first;
+      pending.delete(kind);
+      return batch;
+    },
+  };
+}
+
+export function advanceToast(current: VisibleToast | null, batch: ToastBatch | undefined, now: number): VisibleToast | null {
+  const active = current && current.expiresAt > now ? current : null;
+  if (!batch) return active;
+  const expiresAt = now + DISPLAY_MS;
+  if (active?.toast.kind === batch.toast.kind) {
+    return { toast: active.toast, count: active.count + batch.count, expiresAt };
+  }
+  return { ...batch, expiresAt };
+}
+
+export function toastText({ toast, count }: ToastBatch) {
+  return count === 1 ? toast.text : summaries[toast.kind](count);
+}
+
 const first = (name: string) => name.trim().split(/\s+/)[0];
 const large = (food: number, coins: number) => food >= 5 || coins >= 40;
 const amounts = (food: number, coins: number) =>

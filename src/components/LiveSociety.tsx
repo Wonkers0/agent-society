@@ -45,7 +45,7 @@ export function stripName(name: string | undefined, text: string | null) {
 }
 
 export default function LiveSociety({ initial, renderedAt }: { initial?: SocietyInitial; renderedAt: number }) {
-  const { agents, list, posts, events, dms, products, world, loaded, death, flash } = useSociety({ initial });
+  const { agents, list, posts, events, dms, products, world, loaded, flash } = useSociety({ initial });
   const [hoverId, setHoverId] = useState<Agent["id"] | null>(null);
   const now = useRenderClock(renderedAt);
   const ago = (iso: string | null | undefined) => timeAgo(iso, now);
@@ -176,9 +176,6 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
   const dying = [...alive].sort((a, b) => a.energy - b.energy).slice(0, 5);
   const famous = [...alive].sort((a, b) => b.followers - a.followers).slice(0, 5);
 
-  const deathOn = death && Date.now() - death.at < 12_000;
-  const deathAgent = death?.ev.agent_id != null ? agents.get(death.ev.agent_id) : undefined;
-
   const name = (id: Agent["id"] | null | undefined) => {
     if (id == null) return null;
     const a = agents.get(id);
@@ -195,18 +192,6 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
 
   return (
     <>
-      {deathOn && (
-        <div className="feed-in fixed inset-x-0 top-0 z-50 border-b border-rose-300 bg-rose-600 px-4 py-3 text-center text-white shadow-xl sm:px-6 sm:py-4">
-          <div className="font-mono text-[11px] uppercase tracking-[0.25em] text-rose-100 sm:tracking-[0.3em]">☠ a death in the town</div>
-          <div className="mt-1 text-lg font-black sm:text-2xl">
-            {deathAgent ? `${deathAgent.emoji ?? ""} ${deathAgent.name}` : "An agent"} starved to death.
-          </div>
-          {(deathAgent?.death_note || death?.ev.text) && (
-            <div className="mt-1 text-sm italic text-rose-100">{deathAgent?.death_note || death?.ev.text}</div>
-          )}
-        </div>
-      )}
-
       {/* Stats */}
       <section className="grid grid-cols-3 border-b border-stone-200 lg:grid-cols-6">
         <Stat label="alive" value={alive.length ? alive.length.toLocaleString("en-US") : loaded ? 0 : "—"} color="text-emerald-600" className="border-b lg:border-b-0" />

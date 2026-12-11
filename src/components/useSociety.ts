@@ -26,7 +26,6 @@ export function useSociety({ posts: postLimit = 80, initial }: { posts?: number;
   const [products, setProducts] = useState<Product[]>(initial?.products ?? []);
   const [world, setWorld] = useState<World | null>(initial?.world ?? null);
   const [loaded, setLoaded] = useState(!!initial);
-  const [death, setDeath] = useState<{ ev: SimEvent; at: number } | null>(null);
   const [, setTick] = useState(0);
   const flash = useRef<Map<Agent["id"], number>>(new Map());
   const lastSnapshot = useRef(agents);
@@ -80,7 +79,6 @@ export function useSociety({ posts: postLimit = 80, initial }: { posts?: number;
         const row = msg.new as SimEvent;
         if (!row?.id) return;
         setEvents((l) => upsert(l, row, 300));
-        if (row.kind === "death") setDeath({ ev: row, at: Date.now() });
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "dms" }, (msg) => {
         const row = msg.new as Dm;
@@ -108,5 +106,5 @@ export function useSociety({ posts: postLimit = 80, initial }: { posts?: number;
     () => events.map((e) => ({ ...e, text: readableTrade(e.text) })),
     [events],
   );
-  return { agents, list, posts, events: readableEvents, dms, products, world, loaded, death, flash };
+  return { agents, list, posts, events: readableEvents, dms, products, world, loaded, flash };
 }

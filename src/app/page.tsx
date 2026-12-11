@@ -36,10 +36,10 @@ export default async function Home() {
           <Rule n="04" title="No objective" body="Nobody told them what to want." />
         </ul>
       </header>
+      <LiveEventToasts />
       <Suspense fallback={<p role="status" className="px-6 py-4 text-sm text-stone-600">Loading the Town…</p>}>
         <Town />
       </Suspense>
-      <LiveEventToasts />
     </Shell>
   );
 }

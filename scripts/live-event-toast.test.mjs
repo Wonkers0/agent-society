@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { eventToast, soldOutToast } from "../src/components/live-event-toast.ts";
+import { advanceToast, createToastQueue, eventToast, soldOutToast, toastText, TOAST_INTERVAL_MS } from "../src/components/live-event-toast.ts";
 
 const event = (kind, text) => ({ id: 3, agent_id: 7, target_id: 12, kind, text });
 
@@ -45,4 +45,35 @@ test("a sold-out product links to the maker and can sell out again after restock
   assert.equal(soldOutToast({ ...product, stock: 1 }, {}), undefined);
   assert.equal(soldOutToast({ ...product, sold: 0 }, {}), undefined);
   assert.equal(soldOutToast({ ...product, sold: 4 }, { stock: 2 }).key, "product-3-4");
+});
+
+test("a 1,000-event burst retains one pending batch per kind and keeps the first link", () => {
+  const queue = createToastQueue();
+  const death = (id) => eventToast({ ...event("death", "Ada starved (tick 15)."), id, agent_id: id });
+  queue.add(death(1));
+  queue.add(death(1));
+  queue.add(eventToast({ ...event("gift", "Ada gave Jon 0 food and 40 coins."), id: 1001 }));
+  for (let id = 2; id <= 1000; id++) queue.add(death(id));
+
+  const first = queue.take();
+  assert.equal(toastText(first), "1000 agents died.");
+  assert.equal(first.toast.agentId, 1);
+  assert.equal(toastText(queue.take()), "Ada gave Jon 40 coins.");
+  assert.equal(queue.take(), undefined);
+});
+
+test("flushes replace the single visible toast, merge the same kind, and expire it", () => {
+  const queue = createToastQueue();
+  queue.add({ key: "death", agentId: 1, kind: "Death", text: "Ada died." });
+  queue.add({ key: "gift", agentId: 2, kind: "Large gift", text: "Ada gave Jon 40 coins." });
+  let visible = advanceToast(null, queue.take(), 0);
+  assert.equal(toastText(visible), "Ada died.");
+  visible = advanceToast(visible, queue.take(), TOAST_INTERVAL_MS);
+  assert.equal(toastText(visible), "Ada gave Jon 40 coins.");
+
+  queue.add({ key: "another-gift", agentId: 10, kind: "Large gift", text: "Ada gave Jon 40 coins." });
+  visible = advanceToast(visible, queue.take(), 2 * TOAST_INTERVAL_MS);
+  assert.equal(toastText(visible), "2 large gifts were given.");
+  assert.equal(visible.toast.agentId, 2);
+  assert.equal(advanceToast(visible, undefined, 20_000), null);
 });
