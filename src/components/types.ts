@@ -86,8 +86,9 @@ function goods(food: number, coins: number) {
   return parts.join(" and ");
 }
 
-const OFFER_TERMS = /([\p{L}\p{N}_'#-]+) (offered|countered) ([^:.,;]+?): (\d+) food \+ (\d+) coins for (\d+) food \+ (\d+) coins/gu;
-const TRADE_TERMS = /([\p{L}\p{N}_'#-]+) accepted a deal with ([^:.,;]+?): \2 gave (\d+) food \+ (\d+) coins for (\d+) food \+ (\d+) coins/gu;
+const OFFER_TERMS = /([\p{L}\p{N}_'#-]+) (offered|countered) ([^:.,;]+?): (\d+) food \+ (\d+) coins for (\d+) food \+ (\d+) coins(?: \(".*?"\))?/gu;
+const TRADE_TERMS = /([\p{L}\p{N}_'#-]+) accepted a deal with ([^:.,;]+?): \2 gave (\d+) food \+ (\d+) coins for (\d+) food \+ (\d+) coins(?: \(".*?"\))?/gu;
+// The engine appends the offer note as ("..."); ChirperFeed shows it from the offers table instead.
 export const NO_TERMS = "no coin or food terms";
 
 export function readableTrade(text: string | null): string | null {
