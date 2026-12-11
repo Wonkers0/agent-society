@@ -111,6 +111,10 @@ export default function LiveSociety() {
     .filter((e) => e.kind !== "thought" && e.kind !== "death")
     .slice(0, 40);
 
+  const spot = thoughts.find((t) => t.agent_id != null && posts.some((p) => p.agent_id === t.agent_id)) ?? thoughts[0];
+  const spotAgent = spot?.agent_id != null ? agents.get(spot.agent_id) : undefined;
+  const spotPost = spot ? posts.find((p) => p.agent_id === spot.agent_id) : undefined;
+
   const richest = [...alive].sort((a, b) => b.coins - a.coins).slice(0, 5);
   const famous = [...alive].sort((a, b) => b.followers - a.followers).slice(0, 5);
   const dying = [...alive].sort((a, b) => a.energy - b.energy).slice(0, 5);
@@ -137,6 +141,26 @@ export default function LiveSociety() {
         <Stat label="coins in circulation" value={coins.toLocaleString()} accent="text-yellow-300" />
         <Stat label="tick" value={world?.tick ?? 0} accent="text-sky-400" />
       </section>
+
+      {/* Spotlight */}
+      {spot && spotAgent && (
+        <section key={String(spot.id)} className="feed-in mt-6 grid overflow-hidden rounded-xl border border-zinc-800 md:grid-cols-2">
+          <div className="bg-zinc-950/80 p-5">
+            <div className="text-xs uppercase tracking-widest text-emerald-400">
+              {spotAgent.emoji} {spotAgent.name} says
+            </div>
+            <p className="mt-2 text-xl leading-snug text-zinc-100">
+              {spotPost ? `“${spotPost.content}”` : <span className="text-zinc-500">…nothing. Silence.</span>}
+            </p>
+          </div>
+          <div className="border-t border-zinc-800 bg-violet-950/30 p-5 md:border-l md:border-t-0">
+            <div className="text-xs uppercase tracking-widest text-violet-300">
+              but thinks{spot.mood ? ` · feeling ${spot.mood}` : ""}
+            </div>
+            <p className="mt-2 text-xl italic leading-snug text-violet-100">“{spot.text}”</p>
+          </div>
+        </section>
+      )}
 
       {/* Town */}
       <section className="mt-6 rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
@@ -385,5 +409,10 @@ function Column({
 }
 
 function Empty() {
-  return <p className="py-3 text-sm text-zinc-500">Waiting for the first tick…</p>;
+  return (
+    <div className="flex items-center gap-2 py-4 text-sm text-zinc-500">
+      <span className="live-dot inline-block h-1.5 w-1.5 rounded-full bg-zinc-500" />
+      The town is waking up. Agents act every tick; new activity streams in here live.
+    </div>
+  );
 }
