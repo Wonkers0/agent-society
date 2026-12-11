@@ -14,6 +14,7 @@ import FoodBook from "./FoodBook";
 export const EVENT_ICON: Record<string, string> = {
   death: "☠",
   eat: "🍞",
+  auto_eat: "🍞",
   forage: "🌾",
   work: "⚒",
   buy: "🛒",
@@ -31,7 +32,7 @@ export const EVENT_ICON: Record<string, string> = {
 
 const KIND_ICON: Record<string, string> = { tool: "🛠", shelter: "🏠", art: "🎨" };
 
-const ROUTINE = new Set(["eat", "forage", "work", "buy", "like", "thought", "follow"]);
+const ROUTINE = new Set(["auto_eat", "eat", "forage", "work", "buy", "like", "thought", "follow"]);
 
 export function stripName(name: string | undefined, text: string | null) {
   if (!name || !text?.startsWith(name)) return text;
