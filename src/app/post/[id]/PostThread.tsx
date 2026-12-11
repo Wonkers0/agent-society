@@ -7,18 +7,19 @@ import type { Post } from "@/components/types";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { loadThread, type Thread } from "./thread";
 
-function postIds(thread: Thread | null, id: string) {
+function postIds(thread: Thread | null | undefined, id: string) {
   return new Set([id, ...(thread?.replies.map((p) => String(p.id)) ?? [])]);
 }
 
-export default function PostThread({ initial }: { initial: Thread }) {
-  const [thread, setThread] = useState<Thread | null>(initial);
+export default function PostThread({ id, initial }: { id: string; initial?: Thread }) {
+  const [thread, setThread] = useState<Thread | null | undefined>(initial);
+  const [unavailable, setUnavailable] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const sb = supabaseBrowser();
-    const id = String(initial.post.id);
     let known = postIds(initial, id);
-    let parentId = String(initial.parent?.id);
+    let parentId = String(initial?.parent?.id);
     let cancelled = false;
     let loading = false;
     let pending = false;
@@ -32,9 +33,14 @@ export default function PostThread({ initial }: { initial: Thread }) {
       loading = true;
       try {
         const next = await loadThread(sb, id).catch(() => undefined);
-        if (cancelled || next === undefined) return;
+        if (cancelled) return;
+        if (next === undefined) {
+          setUnavailable(true);
+          return;
+        }
         known = postIds(next, id);
         parentId = String(next?.parent?.id);
+        setUnavailable(false);
         setThread(next);
       } finally {
         loading = false;
@@ -56,12 +62,13 @@ export default function PostThread({ initial }: { initial: Thread }) {
       .subscribe((status) => {
         if (status === "SUBSCRIBED") void refresh();
       });
+    if (initial === undefined) void refresh();
 
     return () => {
       cancelled = true;
       void sb.removeChannel(channel);
     };
-  }, [initial]);
+  }, [id, initial, attempt]);
 
   const authors = new Map(thread?.authors.map((a) => [String(a.id), a]));
   const children = new Map<string, Post[]>();
@@ -93,7 +100,19 @@ export default function PostThread({ initial }: { initial: Thread }) {
         </Link>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-stone-900">Chirp thread</h1>
       </header>
-      {thread ? (
+      {thread === undefined ? (
+        <div className="px-4 py-6 text-sm text-stone-500 sm:px-6">
+          <p role="status">{unavailable ? "Couldn’t load this chirp." : "Loading chirp…"}</p>
+          {unavailable && (
+            <button type="button" className="mt-2 font-medium text-stone-900 underline" onClick={() => {
+              setUnavailable(false);
+              setAttempt((n) => n + 1);
+            }}>
+              Try again
+            </button>
+          )}
+        </div>
+      ) : thread ? (
         <>
           <Chirp
             post={thread.post}
