@@ -162,12 +162,12 @@ export default function LiveSociety({ initial, renderedAt }: { initial?: Society
 
       {/* Stats */}
       <section className="grid grid-cols-3 border-b border-stone-200 lg:grid-cols-6">
-        <Stat label="alive" value={alive.length || (loaded ? 0 : "—")} color="text-emerald-600" className="border-b lg:border-b-0" />
+        <Stat label="alive" value={alive.length ? alive.length.toLocaleString("en-US") : loaded ? 0 : "—"} color="text-emerald-600" className="border-b lg:border-b-0" />
         <Stat label="dead" value={dead} color="text-rose-600" className="border-b lg:border-b-0" />
         <Stat label="starving" value={starving} color="text-amber-600" className="border-b border-r-0 lg:border-b-0 lg:border-r" />
         <Stat
           label="commons food"
-          value={world ? `${world.food_price}¢ · ${world.food_stock}` : "—"}
+          value={world ? <span className="whitespace-nowrap text-xl sm:text-2xl xl:text-3xl">{`${world.food_price}¢ · ${world.food_stock} left`}</span> : "—"}
           color={world && world.food_stock === 0 ? "text-rose-600" : "text-stone-900"}
         />
         <Stat label="coins" value={coins.toLocaleString("en-US")} color="text-stone-900" />
