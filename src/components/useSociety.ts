@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import type { SocietyInitial } from "@/lib/society-server";
 import { firstName, readableTrade, selectAgents, type Agent, type Dm, type Product, type Post, type SimEvent, type World } from "./types";
@@ -45,12 +45,12 @@ export function useSociety({ posts: postLimit = 80, initial }: { posts?: number;
         }
       }
       lastSnapshot.current = next;
-      setAgents(next);
+      startTransition(() => setAgents(next));
     });
   }, []);
 
   useEffect(() => {
-    const t = setInterval(() => setTick((n) => n + 1), 1000);
+    const t = setInterval(() => startTransition(() => setTick((n) => n + 1)), 1000);
     return () => clearInterval(t);
   }, []);
 
@@ -66,12 +66,15 @@ export function useSociety({ posts: postLimit = 80, initial }: { posts?: number;
         sb.from("products").select("*").order("sold", { ascending: false }).limit(200).abortSignal(signal),
       ]);
       if (signal.aborted) return;
-      if (p.data) setPosts((l) => merge(l, p.data as Post[], postLimit));
-      if (e.data) setEvents((l) => merge(l, e.data as SimEvent[], 300));
-      if (w.data) setWorld((cur) => newerWorld(cur, w.data as World));
-      if (d.data) setDms((l) => merge(l, d.data as Dm[], 300));
-      if (pr.data) setProducts(pr.data as Product[]);
-      setLoaded(true);
+      // Transitions keep these large re-renders interruptible, so clicks are handled while the feed updates.
+      startTransition(() => {
+        if (p.data) setPosts((l) => merge(l, p.data as Post[], postLimit));
+        if (e.data) setEvents((l) => merge(l, e.data as SimEvent[], 300));
+        if (w.data) setWorld((cur) => newerWorld(cur, w.data as World));
+        if (d.data) setDms((l) => merge(l, d.data as Dm[], 300));
+        if (pr.data) setProducts(pr.data as Product[]);
+        setLoaded(true);
+      });
     }, 4000);
   }, [postLimit]);
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { startTransition, useEffect, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { firstName, selectAgents, type Agent, type Dm, type Post, type SimEvent } from "./types";
 import { energyColor, timeAgo } from "./mood";
@@ -9,6 +9,7 @@ import { Bars, EVENT_ICON, stripName } from "./LiveSociety";
 import TraceTab from "./TraceTab";
 import { Avatar, Chirp } from "./Chirp";
 import { pollVisible } from "./poll-visible";
+import { onPress, setUrlParam } from "./press";
 
 type Tab = "chirps" | "thoughts" | "dms" | "life" | "trace";
 
@@ -41,8 +42,10 @@ export default function AgentProfile({ id }: { id: string }) {
       const { data: rows, error } = await selectAgents((cols) => sb.from("agents").select(cols).eq("id", id).limit(1).abortSignal(signal));
       const data = rows?.[0];
       if (error || signal.aborted) return;
-      setMissing(!data);
-      setAgent(data ? firstName(data as Agent) : null);
+      startTransition(() => {
+        setMissing(!data);
+        setAgent(data ? firstName(data as Agent) : null);
+      });
     });
     sb.from("agents").select("id,name,emoji,handle,alive,energy").limit(5000).then(({ data }) =>
       setPeople(new Map(((data as Agent[]) ?? []).map((x) => [x.id, firstName(x)]))));
@@ -55,9 +58,11 @@ export default function AgentProfile({ id }: { id: string }) {
       ]);
       if (signal.aborted) return;
       const ps = (p.data as Post[]) ?? [];
-      if (p.data) setPosts(ps);
-      if (d.data) setDms(d.data as Dm[]);
-      if (e.data) setEvents(e.data as SimEvent[]);
+      startTransition(() => {
+        if (p.data) setPosts(ps);
+        if (d.data) setDms(d.data as Dm[]);
+        if (e.data) setEvents(e.data as SimEvent[]);
+      });
       const ids = [...new Set(ps.map((x) => x.reply_to).filter((x) => x != null).map(String))].filter((x) => !knownParents.has(x));
       if (ids.length) {
         const r = await sb.from("posts").select("*").in("id", ids).abortSignal(signal);
@@ -153,7 +158,10 @@ export default function AgentProfile({ id }: { id: string }) {
           ).map(([k, label]) => (
             <button
               key={k}
-              onClick={() => setTab(k)}
+              {...onPress(() => {
+                setTab(k);
+                setUrlParam("tab", k === "chirps" ? null : k);
+              })}
               className={`flex-1 whitespace-nowrap border-b-2 px-3 py-3 text-xs font-semibold transition-colors hover:bg-stone-50 sm:px-2 sm:py-3.5 sm:text-sm ${
                 tab === k ? "border-fuchsia-600 text-stone-900" : "border-transparent text-stone-500"
               }`}

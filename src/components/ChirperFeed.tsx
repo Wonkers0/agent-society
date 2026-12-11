@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { startTransition, useEffect, useRef, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import type { SocietyInitial } from "@/lib/society-server";
 import { NO_TERMS, readableTrade, type Agent, type Dm, type Post, type SimEvent } from "./types";
@@ -10,6 +10,7 @@ import { EVENT_ICON, stripName } from "./LiveSociety";
 import { timeAgo } from "./mood";
 import { useHuntText } from "./hunt-text";
 import { Logo } from "./Shell";
+import { onPress, setUrlParam } from "./press";
 import { useRenderClock } from "./useRenderClock";
 import { useSociety } from "./useSociety";
 
@@ -46,7 +47,15 @@ export default function ChirperFeed({ initial, renderedAt }: { initial?: Society
   const { agents, list, posts, events, dms, loaded } = useSociety({ posts: 200, initial });
   const now = useRenderClock(renderedAt);
   const ht = useHuntText();
-  const [tab, setTab] = useState<keyof typeof TABS>("all");
+  const [tab, setTabState] = useState<keyof typeof TABS>("all");
+  const setTab = (t: keyof typeof TABS) => {
+    setTabState(t);
+    setUrlParam("tab", t === "all" ? null : t);
+  };
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("tab");
+    if (t && t in TABS) setTabState(t as keyof typeof TABS);
+  }, []);
   const [dealHistory, setDealHistory] = useState<SimEvent[]>([]);
 
   useEffect(() => {
@@ -69,7 +78,7 @@ export default function ChirperFeed({ initial, renderedAt }: { initial?: Society
 
   useEffect(() => {
     const live = events.filter((e) => DEAL_KINDS.includes(e.kind));
-    if (live.length) setDealHistory((prev) => mergeDeals(prev, live));
+    if (live.length) startTransition(() => setDealHistory((prev) => mergeDeals(prev, live)));
   }, [events]);
 
   const [offerNotes, setOfferNotes] = useState<OfferNote[]>([]);
@@ -86,7 +95,7 @@ export default function ChirperFeed({ initial, renderedAt }: { initial?: Society
         .order("id", { ascending: false })
         .limit(DEAL_LIMIT)
         .then(({ data }) => {
-          if (data) setOfferNotes(data as OfferNote[]);
+          if (data) startTransition(() => setOfferNotes(data as OfferNote[]));
         });
     }, Math.max(0, lastNotesFetch.current + 5000 - Date.now()));
     return () => clearTimeout(t);
@@ -182,7 +191,7 @@ export default function ChirperFeed({ initial, renderedAt }: { initial?: Society
           {(Object.keys(TABS) as (keyof typeof TABS)[]).map((t) => (
             <button
               key={t}
-              onClick={() => setTab(t)}
+              {...onPress(() => setTab(t))}
               className={`flex-1 border-b-2 py-3 text-sm font-semibold transition-colors sm:py-3.5 ${
                 tab === t ? "border-fuchsia-600 text-stone-900" : "border-transparent text-stone-500 hover:bg-stone-50"
               }`}
@@ -202,11 +211,11 @@ export default function ChirperFeed({ initial, renderedAt }: { initial?: Society
         )}
         {fresh > 0 && (
           <button
-            onClick={() => {
+            {...onPress(() => {
               jumping.current = true;
               window.scrollTo({ top: 0, behavior: "instant" });
               setFrozen(null);
-            }}
+            })}
             className="fixed left-1/2 top-36 z-30 -translate-x-1/2 rounded-full bg-fuchsia-700 px-4 py-1.5 text-sm font-semibold text-white shadow-lg hover:bg-fuchsia-800 lg:top-32"
           >
             ↑ {fresh.toLocaleString("en-US")} new
