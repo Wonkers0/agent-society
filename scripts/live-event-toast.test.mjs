@@ -14,11 +14,44 @@ test("death and refused offers link to the acting agent and use first names", ()
   assert.equal(eventToast(event("reject", "Deal between Ada and Jon fell through: someone could not pay.")), undefined);
 });
 
-test("only trades and gifts meeting the amount threshold qualify", () => {
+test("only large plain gifts qualify and the old order book is ignored", () => {
   assert.equal(eventToast(event("gift", "Ada gave Jon 4 food and 39 coins.")), undefined);
   assert.equal(eventToast(event("gift", "Ada gave Jon 0 food and 40 coins.")).text, "Ada gave Jon 40 coins.");
-  assert.equal(eventToast(event("trade", "Ada filled Jon's order 85: 5 food for 10 coins.")).kind, "Large trade");
+  assert.equal(eventToast(event("trade", "Ada filled Jon's order 85: 5 food for 10 coins.")), undefined);
   assert.equal(eventToast(event("trade", "Ada filled Jon's order 85: 1 food for 15 coins.")), undefined);
+});
+
+test("hunt outcomes deduplicate member rows, excluding opens and joins", () => {
+  const queue = createToastQueue();
+  const hunt = event("hunt", "Hunt 55 succeeded with 4 beings; each got their own ingredient.");
+  assert.equal(eventToast({ ...hunt, data: { hunt_id: 55 } }), undefined);
+  assert.equal(eventToast({ ...hunt, data: { hunt_id: 55, members: 3 } }), undefined);
+  const data = { hunt_id: 55, members: 4, succeeded: true };
+  queue.add(eventToast({ ...hunt, data }));
+  queue.add(eventToast({ ...hunt, agent_id: 12, id: 4, data }));
+  const batch = queue.take();
+  assert.equal(batch.count, 1);
+  assert.equal(batch.toast.agentId, 7);
+  assert.equal(toastText(batch), "Hunt succeeded with 4 agents.");
+  assert.equal(queue.take(), undefined);
+  assert.equal(eventToast({ ...hunt, data: { ...data, starter: 12 } }).agentId, 12);
+  assert.equal(eventToast({
+    ...event("hunt", "Hunt 56 failed: only 1 of the 3 beings needed joined."),
+    data: { hunt_id: 56, members: 1, succeeded: false },
+  }).text, "Hunt failed with 1 agent.");
+});
+
+test("meals and ingredient transfers show the recorded ingredient names", () => {
+  const queue = createToastQueue();
+  const cook = event("cook", "Ada Reed cooked 1 food from grain and fish.");
+  const meal = eventToast(cook);
+  assert.equal(meal.text, "Ada cooked a meal with grain and fish.");
+  queue.add(meal);
+  queue.add(eventToast({ ...cook, id: 4 }));
+  assert.equal(toastText(queue.take()), "2 meals were cooked.");
+  assert.deepEqual(eventToast({
+    ...event("gift", "Ada Reed gave Jon Ito 1 fruit."), data: { item: "fruit", qty: 1 },
+  }), { key: "event-3", agentId: 7, kind: "Ingredient transfer", text: "Ada gave Jon 1 fruit." });
 });
 
 test("settled direct trades use structured amounts from either side", () => {

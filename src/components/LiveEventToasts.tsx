@@ -16,7 +16,7 @@ export default function LiveEventToasts() {
     const queue = createToastQueue();
     const channel = sb
       .channel(`live-event-toasts-${Math.random()}`)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "events", filter: "kind=in.(death,reject,trade,gift)" }, (message) => {
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "events", filter: "kind=in.(death,reject,trade,gift,hunt,cook)" }, (message) => {
         queue.add(eventToast(message.new as ToastEvent));
       })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "products", filter: "stock=eq.0" }, (message) => {

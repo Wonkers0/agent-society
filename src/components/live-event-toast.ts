@@ -1,9 +1,16 @@
 import type { Agent, Product, SimEvent } from "./types";
 
-type Kind = "Death" | "Offer refused" | "Large trade" | "Large gift" | "Sold out";
+type Kind = "Death" | "Offer refused" | "Large trade" | "Large gift" | "Sold out"
+  | "Hunt succeeded" | "Hunt failed" | "Meal cooked" | "Ingredient transfer";
+
+type Ingredient = "grain" | "fish" | "fruit";
 
 export type ToastEvent = SimEvent & {
-  data?: { give_food: number; give_coins: number; want_food: number; want_coins: number } | null;
+  data?:
+    | { give_food: number; give_coins: number; want_food: number; want_coins: number }
+    | { hunt_id: number | string; members?: number; succeeded?: boolean; starter?: Agent["id"] }
+    | { item: Ingredient; qty: number }
+    | null;
 };
 
 export type EventToast = {
@@ -25,6 +32,10 @@ const summaries: Record<Kind, (count: number) => string> = {
   "Large trade": (count) => `${count} large trades settled.`,
   "Large gift": (count) => `${count} large gifts were given.`,
   "Sold out": (count) => `${count} sellouts.`,
+  "Hunt succeeded": (count) => `${count} hunts succeeded.`,
+  "Hunt failed": (count) => `${count} hunts failed.`,
+  "Meal cooked": (count) => `${count} meals were cooked.`,
+  "Ingredient transfer": (count) => `${count} ingredient transfers.`,
 };
 
 export function createToastQueue() {
@@ -73,10 +84,26 @@ const amounts = (food: number, coins: number) =>
 export function eventToast(event: ToastEvent): EventToast | undefined {
   if (event.agent_id == null || !event.text) return;
   const base = { key: `event-${event.id}`, agentId: event.agent_id };
+  const data = event.data;
 
   switch (event.kind) {
     case "death":
       return { ...base, kind: "Death", text: `${first(event.text)} died.` };
+    case "hunt": {
+      if (!data || !("hunt_id" in data) || typeof data.succeeded !== "boolean" || data.members == null) break;
+      const members = `${data.members} ${data.members === 1 ? "agent" : "agents"}`;
+      const kind = data.succeeded ? "Hunt succeeded" : "Hunt failed";
+      return {
+        key: `hunt-${data.hunt_id}`, agentId: data.starter ?? base.agentId, kind, text: `${kind} with ${members}.`,
+      };
+    }
+    case "cook": {
+      const match = event.text.match(/^(.+) cooked 1 food from (grain|fish|fruit) and (grain|fish|fruit)\.$/);
+      if (match) return {
+        ...base, kind: "Meal cooked", text: `${first(match[1])} cooked a meal with ${match[2]} and ${match[3]}.`,
+      };
+      break;
+    }
     case "reject": {
       const match = event.text.match(/^(.+) rejected (.+)'s offer\.$/);
       if (match) return {
@@ -85,6 +112,13 @@ export function eventToast(event: ToastEvent): EventToast | undefined {
       break;
     }
     case "gift": {
+      if (data && "item" in data) {
+        const match = event.text.match(/^(.+) gave (.+) \d+ (?:grain|fish|fruit)\.$/);
+        if (match) return {
+          ...base, kind: "Ingredient transfer", text: `${first(match[1])} gave ${first(match[2])} ${data.qty} ${data.item}.`,
+        };
+        break;
+      }
       const match = event.text.match(/^(.+) gave (.+) (\d+) food and (\d+) coins\.$/);
       if (!match) break;
       const food = Number(match[3]);
@@ -95,8 +129,8 @@ export function eventToast(event: ToastEvent): EventToast | undefined {
       break;
     }
     case "trade": {
-      if (event.data) {
-        const { give_food, give_coins, want_food, want_coins } = event.data;
+      if (data && "give_food" in data) {
+        const { give_food, give_coins, want_food, want_coins } = data;
         if (!large(give_food, give_coins) && !large(want_food, want_coins)) break;
         const names = event.text.match(/^(.+) accepted a deal with (.+?): /);
         if (!names) break;
@@ -109,14 +143,6 @@ export function eventToast(event: ToastEvent): EventToast | undefined {
           : `${accepted} gave ${offered} ${wanted}.`;
         return { ...base, kind: "Large trade", text };
       }
-      const match = event.text.match(/^(.+) filled (.+)'s order \d+: (\d+) food for (\d+) coins\.$/);
-      if (!match) break;
-      const food = Number(match[3]);
-      const coins = Number(match[4]);
-      if (large(food, coins)) return {
-        ...base, kind: "Large trade",
-        text: `${first(match[1])} filled ${first(match[2])}'s order: ${food} food for ${coins} coins.`,
-      };
       break;
     }
   }
