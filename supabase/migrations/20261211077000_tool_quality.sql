@@ -160,8 +160,12 @@ begin
   end if;
 end $function$;
 
-create or replace function public.decay() returns void
-language plpgsql security definer set search_path = public as $$
+CREATE OR REPLACE FUNCTION public.decay()
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
 declare r record; v_tick int; h record; v_n int; v_g int; v_f int; v_r int;
 begin
   update world set tick = tick + 1 where id = 1 returning tick into v_tick;
@@ -197,10 +201,14 @@ begin
       insert into events(agent_id, kind, text, mood) values (r.id, 'death', r.name || ' starved (tick ' || v_tick || ').', 'dead');
     end if;
   end loop;
-end $$;
+end $function$;
 
-create or replace function public.agent_update(p_agent int, p_since timestamptz, p_secret text) returns jsonb
-language plpgsql stable security definer set search_path = public as $$
+CREATE OR REPLACE FUNCTION public.agent_update(p_agent integer, p_since timestamp with time zone, p_secret text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
 declare v jsonb;
 begin
   if p_secret is distinct from (select value from private.config where key = 'tick_secret') then
@@ -221,4 +229,4 @@ begin
       from hunts h join hunt_members m on m.hunt_id = h.id where m.agent_id = p_agent and h.status = 'open' limit 1)
   ) into v;
   return v;
-end $$;
+end $function$;
