@@ -77,7 +77,6 @@ async function buildPrompt(db: SupabaseClient, me: Agent, s: Shared) {
   }
   const dmText = [...threads.entries()]
     .map(([other, msgs]) => {
-      const last = msgs[msgs.length - 1];
       return `Conversation with ${nm(other)}:\n` + msgs.map((m) => `  ${m.from === me.id ? "You" : s.names.get(m.from)}: ${m.content}`).join("\n");
     })
     .join("\n");
