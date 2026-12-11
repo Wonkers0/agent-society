@@ -1,12 +1,13 @@
 "use client";
 
-import { createContext, Suspense, use, useEffect, useState } from "react";
+import { createContext, Suspense, use, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { chartPoints, type ActivityPoint, type Snapshot, type StatsCore, type StatsData } from "./metrics";
-import { visibleEventBands, type WorldEvent } from "./world-events";
+import { selectEventLabels, visibleEventBands, type WorldEvent } from "./world-events";
 
 type Metric = Exclude<keyof Snapshot | keyof ActivityPoint, "captured_at">;
 type Series<Key extends Metric> = { key: Key; label?: string; color: string; dashed?: boolean };
 type EventSource = WorldEvent[] | Promise<WorldEvent[]>;
+type EventTooltip = { id: number; label: string; x: number; pinned: boolean };
 const WorldEvents = createContext<EventSource>([]);
 
 const foodDescription = {
@@ -138,32 +139,58 @@ function ActivityCharts({ source }: { source: ActivityPoint[] | Promise<Activity
   );
 }
 
-function EventBands({ start, end, left, right, top, bottom }: {
+function EventBands({ start, end, left, right, top, bottom, readings, tooltip, setTooltip }: {
   start: number; end: number; left: number; right: number; top: number; bottom: number;
+  readings: Parameters<typeof selectEventLabels>[1];
+  tooltip: EventTooltip | null;
+  setTooltip: Dispatch<SetStateAction<EventTooltip | null>>;
 }) {
   const source = use(WorldEvents);
   const events = Array.isArray(source) ? source : use(source);
-  const bands = visibleEventBands(events, start, end);
+  const bands = visibleEventBands(events, start, end).sort((a, b) => a.from - b.from);
   if (!bands.length) return null;
   const xAt = (time: number) => left + (time - start) / (end - start) * (right - left);
   const label = ({ title, startTick, endTick }: WorldEvent) => `${title} · ticks ${startTick}–${endTick}`;
+  const labels = selectEventLabels(bands, readings, xAt, left, right);
+  const centers = bands.map(({ from, to }) => xAt((from + to) / 2));
 
   return (
     <>
       <desc>{bands.map(label).join("; ")}</desc>
-      {bands.map((band) => {
+      {bands.map((band, i) => {
         const x = xAt(band.from);
-        const width = xAt(band.to) - x;
-        const labelX = Math.min(right - 5, Math.max(left + 5, x + width / 2));
-        const labelY = bottom - 5;
+        const xEnd = xAt(band.to);
+        const center = centers[i];
+        const hitStart = Math.max(i ? (centers[i - 1] + center) / 2 : left, Math.min(x, center - 12));
+        const hitEnd = Math.min(i + 1 < bands.length ? (center + centers[i + 1]) / 2 : right, Math.max(xEnd, center + 12));
+        const labelX = labels.get(band.id);
+        const tip = { id: band.id, label: label(band), x: center };
+        const show = () => setTooltip((current) => current?.id === band.id ? current : { ...tip, pinned: false });
+        const toggle = () => setTooltip((current) => current?.id === band.id && current.pinned ? null : { ...tip, pinned: true });
+
         return (
-          <g key={band.id}>
-            <title>{label(band)}</title>
-            <rect x={x} y={top} width={width} height={bottom - top} className="fill-sky-200/50" />
-            <text x={labelX} y={labelY} transform={`rotate(-90 ${labelX} ${labelY})`}
-              dominantBaseline="central" className="fill-sky-950 stroke-[2px] stroke-white/80 font-mono text-[9px] [paint-order:stroke]">
-              {band.title}
-            </text>
+          <g key={band.id} role="button" tabIndex={0} aria-label={tip.label}
+            aria-pressed={tooltip?.id === band.id && tooltip.pinned}
+            className="cursor-help focus-visible:outline-none [&:focus-visible>rect:last-of-type]:stroke-sky-600"
+            onPointerEnter={(event) => { if (event.pointerType !== "touch") show(); }}
+            onPointerLeave={() => setTooltip((current) => current?.id === band.id && !current.pinned ? null : current)}
+            onFocus={show} onBlur={() => setTooltip((current) => current?.id === band.id ? null : current)}
+            onClick={toggle}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setTooltip(null);
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                toggle();
+              }
+            }}>
+            <title>{tip.label}</title>
+            <rect x={x} y={top} width={xEnd - x} height={bottom - top} className="fill-sky-200/50" />
+            <rect x={hitStart} y={top} width={hitEnd - hitStart} height={bottom - top} fill="transparent" />
+            {labelX !== undefined && (
+              <text x={labelX} y={9} textAnchor="middle" className="pointer-events-none fill-sky-950 font-mono text-[9px]">
+                {band.title}
+              </text>
+            )}
           </g>
         );
       })}
@@ -178,6 +205,7 @@ function Chart<Key extends Metric>({ title, description, points, series, ratio }
   series: Series<Key>[];
   ratio?: boolean;
 }) {
+  const [tooltip, setTooltip] = useState<EventTooltip | null>(null);
   const first = points[0];
   const last = points[points.length - 1];
   const start = Date.parse(first.captured_at);
@@ -187,6 +215,10 @@ function Chart<Key extends Metric>({ title, description, points, series, ratio }
   const magnitude = 10 ** Math.floor(Math.log10(Math.max(4, peak) / 4));
   const step = Math.ceil(Math.max(4, peak) / (4 * magnitude)) * magnitude;
   const max = ratio ? 1 : 4 * step;
+  const readings = points.map((point) => ({
+    at: Date.parse(point.captured_at),
+    values: series.map(({ key }) => point[key] / max),
+  }));
   const position = (point: (typeof points)[number], key: Key) => ({
     x: end === start ? (left + right) / 2 : left + (Date.parse(point.captured_at) - start) / (end - start) * (right - left),
     y: bottom - point[key] / max * (bottom - top),
@@ -215,8 +247,8 @@ function Chart<Key extends Metric>({ title, description, points, series, ratio }
         </div>
         <p className="mt-1 text-sm text-stone-600">{description}</p>
       </figcaption>
-      <div className="mt-auto pt-4">
-        <svg className="w-full" viewBox="0 0 460 136" role="img"
+      <div className="relative mt-auto pt-4">
+        <svg className="w-full" viewBox="0 0 460 136" role="group"
           aria-label={`${title} over time. ${points.length} recorded readings.`}>
           {[0, 1, 2, 3, 4].map((row) => {
             const y = top + row * (bottom - top) / 4;
@@ -231,7 +263,8 @@ function Chart<Key extends Metric>({ title, description, points, series, ratio }
             );
           })}
           <Suspense fallback={null}>
-            <EventBands start={start} end={end} left={left} right={right} top={top} bottom={bottom} />
+            <EventBands start={start} end={end} left={left} right={right} top={top} bottom={bottom}
+              readings={readings} tooltip={tooltip} setTooltip={setTooltip} />
           </Suspense>
           {series.map(({ key, label, color, dashed }) => {
             const coords = points.map((point) => position(point, key));
@@ -249,6 +282,12 @@ function Chart<Key extends Metric>({ title, description, points, series, ratio }
             );
           })}
         </svg>
+        {tooltip && (
+          <p role="tooltip" className="pointer-events-none absolute top-8 z-10 w-48 rounded bg-stone-900 px-2 py-1 text-center font-mono text-xs text-white"
+            style={{ left: `clamp(0px, calc(${tooltip.x / 460 * 100}% - 6rem), calc(100% - 12rem))` }}>
+            {tooltip.label}
+          </p>
+        )}
         <div className={`flex gap-2 font-mono text-[11px] text-stone-500 ${start === end ? "justify-center" : "justify-between pl-[11.5%]"}`}>
           <time dateTime={first.captured_at}>{timeLabel(start)}</time>
           {start !== end && <time dateTime={last.captured_at}>{timeLabel(end)}</time>}

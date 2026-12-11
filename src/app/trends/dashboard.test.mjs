@@ -103,4 +103,6 @@ test("world event bands render on both core and activity charts without blocking
   assert.equal([...html.matchAll(/<title>Spoilage · ticks 308–310<\/title>/g)].length, 5);
   assert.match(html, /<rect x="153" y="13" width="200" height="116"/);
   assert.match(html, />Spoilage<\/text>/);
+  assert.equal([...html.matchAll(/>Spoilage<\/text>/g)].length, 1);
+  assert.equal([...html.matchAll(/role="button" tabindex="0" aria-label="Spoilage · ticks 308–310"/g)].length, 5);
 });
