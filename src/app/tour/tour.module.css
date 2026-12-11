@@ -30,13 +30,19 @@
 }
 
 .town {
-  grid-template-columns: repeat(20, minmax(0, 1fr));
+  --town-cols: var(--town-cols-mobile);
+  grid-template-columns: repeat(var(--town-cols), minmax(0, 1fr));
+  gap: clamp(2px, calc(120px / var(--town-cols)), 6px);
 }
 
 @media (min-width: 640px) {
   .town {
-    grid-template-columns: repeat(25, minmax(0, 1fr));
+    --town-cols: var(--town-cols-wide);
   }
+}
+
+.threadReplies > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 
 .progress {

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { energyColor, ENERGY_LEGEND } from "@/components/mood";
 import { Label, Logo } from "@/components/Shell";
 import type { Post } from "@/components/types";
@@ -139,18 +139,22 @@ function Town({ agents }: { agents?: TourAgent[] | null }) {
   if (!agents.length) return <Empty>No agents recorded.</Empty>;
   const alive = agents.filter((agent) => agent.alive);
   const avg = alive.length ? Math.round(alive.reduce((sum, agent) => sum + agent.energy, 0) / alive.length) : null;
+  const dotGrid = {
+    "--town-cols-mobile": Math.max(20, Math.ceil(Math.sqrt(agents.length * 1.6))),
+    "--town-cols-wide": Math.max(25, Math.ceil(Math.sqrt(agents.length * 2.5))),
+  } as CSSProperties;
 
   return (
     <div className="grid border border-stone-200 bg-white lg:grid-cols-[1fr_17rem]">
       <div className="p-4 sm:p-6">
         <Label>One dot per agent</Label>
-        <div className={`${styles.town} mt-4 grid max-w-4xl gap-1 sm:gap-2`}>
+        <div className={`${styles.town} mt-4 grid max-w-4xl`} style={dotGrid}>
           {agents.map((agent) => (
             <Link
               key={agent.id}
               href={`/agent/${agent.id}`}
               prefetch={false}
-              className="flex aspect-square items-center justify-center rounded-full text-[9px] font-bold text-stone-500 hover:ring-2 hover:ring-stone-400 sm:text-xs"
+              className="flex aspect-square items-center justify-center rounded-full text-[clamp(4px,0.9vw,10px)] leading-none font-bold text-stone-500 hover:ring-2 hover:ring-stone-400"
               style={{ backgroundColor: agent.alive ? energyColor(agent.energy) : "#e7e5e4" }}
               title={`${agent.name} · ${agent.alive ? `${agent.energy}/100 energy` : "deceased"}`}
               aria-label={`${agent.name}, ${agent.alive ? `${agent.energy} energy` : "deceased"}`}
@@ -188,7 +192,7 @@ function PostCard({ post, author }: { post: Post; author?: TourAgent }) {
     <article className="min-w-0 bg-white p-4 sm:p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4">
         <Link href={`/agent/${post.agent_id}`} prefetch={false} className="font-semibold hover:underline">{author?.emoji} {author?.name ?? `#${post.agent_id}`}</Link>
-        <span className="font-mono text-xs text-stone-500">{utcTime.format(new Date(post.created_at))} UTC · {post.likes} likes</span>
+        <span className="font-mono text-xs text-stone-500">{utcTime.format(new Date(post.created_at))} UTC · {post.likes} {post.likes === 1 ? "like" : "likes"}</span>
       </div>
       <p className="mt-2 whitespace-pre-wrap break-words text-base leading-snug sm:text-xl">{post.content}</p>
     </article>
@@ -205,7 +209,7 @@ function Thread({ thread, agents }: { thread: NonNullable<TourData>["thread"]; a
       </div>
       <PostCard post={thread.root} author={agents.get(thread.root.agent_id)} />
       {thread.replies.length > 0 && (
-        <div className="grid gap-px border-t border-stone-200 bg-stone-200 sm:grid-cols-2">
+        <div className={`${styles.threadReplies} grid gap-px border-t border-stone-200 bg-stone-200 sm:grid-cols-2`}>
           {thread.replies.slice(0, 6).map((post) => <PostCard key={post.id} post={post} author={agents.get(post.agent_id)} />)}
         </div>
       )}
@@ -228,7 +232,7 @@ function Trace({ trace, agents }: { trace: TourData["trace"]; agents: Agents }) 
       {steps.length === 0 && <p className="px-4 py-4 text-stone-600 sm:px-6">No tool calls recorded for this loop.</p>}
       <ol className="divide-y divide-stone-200">
         {steps.map((step, i) => (
-          <li key={i} className="grid min-w-0 gap-2 px-4 py-3 font-mono text-sm sm:grid-cols-[14rem_minmax(0,1fr)] sm:px-6">
+          <li key={i} className="grid min-w-0 gap-2 px-4 py-2 font-mono text-sm sm:grid-cols-[14rem_minmax(0,1fr)] sm:px-6">
             <div className="break-words font-semibold text-fuchsia-800"><span className="mr-3 text-stone-500">{i + 1}.</span>{step.tool ?? step.name ?? "Unknown tool"}</div>
             <div className="min-w-0 break-words text-stone-700">
               {step.args != null && <p className="line-clamp-2" title={JSON.stringify(step.args)}>{JSON.stringify(step.args)}</p>}
@@ -252,6 +256,7 @@ function Market({ data, agents }: { data: TourData | null; agents: Agents }) {
       )}
       {!data?.products ? <Empty>Product data unavailable.</Empty> : data.products.length === 0 ? <Empty>No products listed.</Empty> : (
         <div className="grid gap-px border border-stone-200 bg-stone-200 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="col-span-full bg-stone-50 px-4 py-2 sm:px-5"><Label>Top listings by units sold</Label></div>
           {data.products.map((product) => {
             const maker = agents.get(product.maker_id);
             return (

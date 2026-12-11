@@ -39,7 +39,7 @@ export async function loadTour(): Promise<TourData | null> {
     db.from("agents").select("id,name,emoji,energy,alive,died_at,death_note").order("id").limit(5000),
     db.from("posts").select(POST_COLUMNS).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(300),
     db.from("traces").select("id,agent_id,model,steps,error,created_at").order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle(),
-    db.from("products").select("id,maker_id,name,description,kind,price,stock,sold").order("sold", { ascending: false }).order("id", { ascending: false }).limit(12),
+    db.from("products").select("id,maker_id,name,description,kind,price,stock,sold").order("sold", { ascending: false }).order("id", { ascending: false }).limit(9),
     db.from("world").select("tick,food_price,food_stock").eq("id", 1).maybeSingle(),
   ]);
   if ([agents, posts, trace, products, world].every((result) => result.error)) return null;
