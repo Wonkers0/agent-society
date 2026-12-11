@@ -63,7 +63,7 @@ const edition = unstable_cache(
     const data = await loadFacts();
     return { data, ...(await write(data.facts)), at: new Date().toISOString() };
   },
-  ["news-edition"],
+  ["news-edition", process.env.VERCEL_GIT_COMMIT_SHA ?? "local"],
   { revalidate: 300 },
 );
 
