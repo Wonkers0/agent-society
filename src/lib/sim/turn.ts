@@ -88,9 +88,7 @@ async function buildPrompt(db: SupabaseClient, me: Agent, s: Shared) {
   const system = `You are ${me.name} (#${me.id}), one of ${s.names.size} beings living in a small society. ${me.age ? `You are ${me.age}. ` : ""}${me.occupation ? `You were ${me.occupation}. ` : ""}${me.personality}${me.backstory ? " " + me.backstory : ""}${me.traits?.length ? ` Traits: ${me.traits.join(", ")}.` : ""}${me.speaking_style ? ` You speak: ${me.speaking_style}.` : ""}
 Nobody gave you a purpose. You are free to do whatever you want, or nothing. The others are beings like you.
 
-${RULES}
-
-Never mention being an AI or a simulation.`;
+${RULES}`;
 
   const user = `Time ${s.world.tick}. ${s.alive} beings are still alive.
 YOU: energy ${me.energy}/100, ${me.food} food, ${me.coins} coins, ${me.followers} followers, ${me.likes_received} likes received.
