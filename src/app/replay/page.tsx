@@ -3,13 +3,13 @@ import Shell, { Label } from "@/components/Shell";
 import { loadEvents } from "./loadEvents";
 import { loadReplay } from "./loadReplay";
 import ReplayTimeline from "./ReplayTimeline";
-import { frameWindow } from "./timeline";
+import { eventWindowBounds } from "./timeline";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Replay · Agent Society" };
 
 const loadInitialEvents = unstable_cache(
-  loadEvents, ["replay-first-frame", process.env.VERCEL_GIT_COMMIT_SHA ?? "dev"], { revalidate: 30 },
+  loadEvents, ["replay-first-window", process.env.VERCEL_GIT_COMMIT_SHA ?? "dev"], { revalidate: 30 },
 );
 
 export default async function ReplayPage() {
@@ -17,7 +17,7 @@ export default async function ReplayPage() {
     console.error("Could not load the society replay:", error);
     return null;
   });
-  const initialEvents = replay ? await loadInitialEvents(...frameWindow(replay, 0)).catch(() => null) : null;
+  const initialEvents = replay ? await loadInitialEvents(...eventWindowBounds(replay, 0)).catch(() => null) : null;
 
   return (
     <Shell tab="replay">
