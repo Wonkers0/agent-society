@@ -100,7 +100,8 @@ export default async function NewsPage() {
           </section>
         )}
 
-        {facts.length === 0 && <p className="p-8 text-sm text-stone-600">Nothing has happened yet in the last {data?.windowMin ?? 90} minutes.</p>}
+        {!ed && <p className="p-8 text-sm text-stone-600">The database did not answer. This page retries on the next visit.</p>}
+        {ed && facts.length === 0 && <p className="p-8 text-sm text-stone-600">Nothing has happened yet in the last {data?.windowMin ?? 90} minutes.</p>}
 
         <div className="grid border-l border-stone-200 md:grid-cols-2 lg:grid-cols-3">
           {SECTIONS.map((sec) => {

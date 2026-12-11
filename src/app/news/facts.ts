@@ -29,6 +29,8 @@ export async function loadFacts(windowMin = 90) {
     db.from("posts").select("id,agent_id,reply_to,content,likes,created_at").gte("created_at", since).order("id", { ascending: false }).limit(2000),
     db.from("world").select("tick,food_price,food_stock").eq("id", 1).maybeSingle(),
   ]);
+  const failed = [a, e, o, p, w].find((r) => r.error);
+  if (failed) throw new Error(failed.error!.message);
   const names = new Map<number, string>((a.data ?? []).map((x) => [x.id as number, first(x.name as string)]));
   const agent = (id: number | null): Ref[] => (id != null && names.has(id) ? [{ kind: "agent", id, name: names.get(id)! }] : []);
   const events = (e.data ?? []) as Ev[];
